@@ -20,14 +20,8 @@
     "clipboardWrite"
   ],
   "host_permissions": [
-    "https://chatgpt.com/*",
-    "https://chat.openai.com/*",
-    "https://gemini.google.com/*",
-    "https://claude.ai/*",
-    "https://copilot.microsoft.com/*",
-    "https://chat.mistral.ai/*",
-    "https://www.perplexity.ai/*",
-    "https://chat.deepseek.com/*"
+    "*://*/*",
+    "file:///*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -35,14 +29,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://chatgpt.com/*",
-        "https://chat.openai.com/*",
-        "https://gemini.google.com/*",
-        "https://claude.ai/*",
-        "https://copilot.microsoft.com/*",
-        "https://chat.mistral.ai/*",
-        "https://www.perplexity.ai/*",
-        "https://chat.deepseek.com/*"
+        "<all_urls>"
       ],
       "js": ["adapters.js", "sanitize.js", "i18n.js", "content.js"],
       "world": "ISOLATED"

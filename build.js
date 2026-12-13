@@ -20,6 +20,10 @@ const HOSTS = [
   'https://www.perplexity.ai/*',
   'https://chat.deepseek.com/*',
 ];
+// Modo universal (Fase 2): content script e host permissions em todos os sites http/https
+// e file://; os 8 HOSTS continuam a ser os alvos com seletores dedicados em adapters.js.
+const UNIVERSAL_MATCHES = ['<all_urls>'];
+const UNIVERSAL_HOSTS = ['*://*/*', 'file:///*'];
 const ICON_MAP = { '16': 'icons/icon16.png', '48': 'icons/icon48.png', '128': 'icons/icon128.png' };
 
 function baseManifest() {
@@ -29,8 +33,8 @@ function baseManifest() {
     version: '2.0.0',
     description: 'Detecta e protege dados sensíveis antes de enviar para ChatGPT, Gemini, Claude, Copilot, Mistral, Perplexity e DeepSeek.',
     permissions: ['storage', 'activeTab', 'scripting', 'clipboardRead', 'clipboardWrite'],
-    host_permissions: HOSTS,
-    content_scripts: [{ matches: HOSTS, js: ['adapters.js', 'sanitize.js', 'i18n.js', 'content.js'], world: 'ISOLATED' }],
+    host_permissions: UNIVERSAL_HOSTS,
+    content_scripts: [{ matches: UNIVERSAL_MATCHES, js: ['adapters.js', 'sanitize.js', 'i18n.js', 'content.js'], world: 'ISOLATED' }],
     action: { default_popup: 'popup.html', default_icon: ICON_MAP },
     icons: ICON_MAP,
   };
@@ -42,7 +46,7 @@ const manifests = {
     ...baseManifest(),
     background: { scripts: ['background.js'] },
     // Firefox não suporta "world" em content_scripts; ISOLATED é o valor por omissão.
-    content_scripts: [{ matches: HOSTS, js: ['adapters.js', 'sanitize.js', 'i18n.js', 'content.js'] }],
+    content_scripts: [{ matches: UNIVERSAL_MATCHES, js: ['adapters.js', 'sanitize.js', 'i18n.js', 'content.js'] }],
     browser_specific_settings: {
       gecko: {
         id: 'lexguard@extension',
