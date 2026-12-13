@@ -174,7 +174,7 @@
     }
     for (const key of Object.keys(changes)) {
       if (key.startsWith('lg:map:')) {
-        conversationMap = changes[key].newValue || {};
+        conversationMap = (changes[key].newValue && changes[key].newValue.map) || {};
         scheduleScan();
       }
     }
@@ -203,11 +203,13 @@
   /**
    * Guarda o mapa placeholder→valor por conversa (chave = hostname + pathname),
    * fundindo com envios anteriores da mesma conversa — necessário ao restauro (2.6).
+   * O timestamp renova o TTL a cada envio; mapas expirados são podados no load.
    */
   function storeMap(map) {
-    const key = `lg:map:${hostname}:${location.pathname || '/'}`;
+    const key = currentMapKey();
     chrome.storage.local.get([key], (res) => {
-      chrome.storage.local.set({ [key]: { ...(res[key] || {}), ...map } });
+      const prev = (res[key] && res[key].map) || {};
+      chrome.storage.local.set({ [key]: { updated: Date.now(), map: { ...prev, ...map } } });
     });
   }
 
@@ -250,7 +252,9 @@
    */
   function sanitizeBeforeSend(input) {
     const text = extractText(input).trim();
-    if (!text || isSanitized(text)) return null;
+    // Sem guarda isSanitized aqui: o motor passa placeholders sem os alterar (comportamento
+    // testado), e assim texto novo escrito depois de um envio já mascarado também é protegido.
+    if (!text) return null;
     const result = LexGuardSanitize.sanitize(text, sanitizeOptions.groups, sanitizeOptions.lang, {
       threshold: sanitizeOptions.threshold,
       customRules: sanitizeOptions.customRules,
@@ -288,11 +292,52 @@
     onBeforeSend();
   }, { capture: true });
 
+  // Fallback de paste (2.8): se o site reverter a escrita no campo antes do envio,
+  // o texto colado já entra sanitizado no caret.
+  document.addEventListener('paste', (e) => {
+    if (!sanitizeOptions.enabled) return;
+    const input = findInput();
+    if (!input) return;
+    const target = e.target;
+    if (!(target instanceof Element) || !(input === target || input.contains(target))) return;
+    const text = e.clipboardData && e.clipboardData.getData('text/plain');
+    if (!text) return;
+    const result = LexGuardSanitize.sanitize(text, sanitizeOptions.groups, sanitizeOptions.lang, {
+      threshold: sanitizeOptions.threshold,
+      customRules: sanitizeOptions.customRules,
+    });
+    if (!result.count) return;
+    e.preventDefault();
+    const adjusted = avoidCollisions(result.text, result.map);
+    insertAtCaret(adjusted.text);
+    storeMap(adjusted.map);
+    Object.assign(conversationMap, adjusted.map);
+    protectedCount += result.count;
+    showProtected(protectedCount, [...new Set(result.matches.map(m => m.category))].join(', '));
+  });
+
+  /**
+   * Insere texto no caret (paste): textarea/input por seleção explícita;
+   * contenteditable pelo comando nativo (insere ou substitui a seleção atual).
+   */
+  function insertAtCaret(text) {
+    const input = findInput();
+    if (input && (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT')) {
+      const start = input.selectionStart == null ? input.value.length : input.selectionStart;
+      const end = input.selectionEnd == null ? start : input.selectionEnd;
+      input.value = input.value.slice(0, start) + text + input.value.slice(end);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    document.execCommand('insertText', false, text);
+  }
+
   // ===== UI na página (2.4) e restauro da resposta (2.6 / 2.7) =====
 
   const UI_ID = 'lexguard-inpage-ui';
   const PANEL_STYLE = 'background:#111827;color:#e5e7eb;border:1px solid #374151;border-radius:8px;padding:8px 12px;box-shadow:0 4px 12px rgba(0,0,0,.35);';
   const PLACEHOLDER_TEST = /\[[A-ZÁÉÍÓÚÃÕÂÊÔÀ_]+_\d+\]/;
+  const MAP_TTL_MS = 30 * 60 * 1000; // espelha o TTL do background; mapas guardam PII
   let restoreVisible = false; // começa sempre oculto (armadilha: nunca revelar sem ação do utilizador)
   let protectedCount = 0;
   let conversationMap = {};
@@ -350,8 +395,16 @@
   }
 
   function loadConversationMap() {
-    chrome.storage.local.get([currentMapKey()], (res) => {
-      conversationMap = res[currentMapKey()] || {};
+    chrome.storage.local.get(null, (all) => {
+      const now = Date.now();
+      const expired = [];
+      for (const key of Object.keys(all)) {
+        if (!key.startsWith('lg:map:')) continue;
+        const entry = all[key];
+        if (!entry || !entry.updated || now - entry.updated > MAP_TTL_MS) expired.push(key);
+        else if (key === currentMapKey()) conversationMap = entry.map || {};
+      }
+      if (expired.length) chrome.storage.local.remove(expired);
       scheduleScan();
     });
   }
