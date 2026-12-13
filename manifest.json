@@ -44,7 +44,7 @@
         "https://www.perplexity.ai/*",
         "https://chat.deepseek.com/*"
       ],
-      "js": ["adapters.js", "sanitize.js", "content.js"],
+      "js": ["adapters.js", "sanitize.js", "i18n.js", "content.js"],
       "world": "ISOLATED"
     }
   ],

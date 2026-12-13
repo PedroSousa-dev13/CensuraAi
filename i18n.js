@@ -89,6 +89,10 @@ Texto:`,
     ruleEmpty: 'Introduza uma expressão regular.',
     ruleTooLong: 'Expressão demasiado longa (máx. 200 caracteres).',
     ruleInvalid: 'Expressão regular inválida.',
+    inPageBadge: 'LexGuard: {n} dados protegidos',
+    inPageToast: '{n} dado(s) protegido(s) antes do envio',
+    inPageReveal: '👁 Revelar dados originais',
+    inPageHide: '🙈 Ocultar dados originais',
     languageOptions: {
       pt: 'Português (PT)',
       en: 'English',
@@ -187,7 +191,11 @@ Text:`,
     ruleTestPlaceholder: 'Test text...',
     ruleEmpty: 'Enter a regular expression.',
     ruleTooLong: 'Expression too long (max. 200 characters).',
-    ruleInvalid: 'Invalid regular expression.'
+    ruleInvalid: 'Invalid regular expression.',
+    inPageBadge: 'LexGuard: {n} items protected',
+    inPageToast: '{n} item(s) masked before sending',
+    inPageReveal: '👁 Reveal original data',
+    inPageHide: '🙈 Hide original data'
   },
 
   es: {
@@ -281,7 +289,11 @@ Texto:`,
     ruleTestPlaceholder: 'Texto de prueba...',
     ruleEmpty: 'Introduzca una expresión regular.',
     ruleTooLong: 'Expresión demasiado larga (máx. 200 caracteres).',
-    ruleInvalid: 'Expresión regular inválida.'
+    ruleInvalid: 'Expresión regular inválida.',
+    inPageBadge: 'LexGuard: {n} elementos protegidos',
+    inPageToast: '{n} elemento(s) protegido(s) antes de enviar',
+    inPageReveal: '👁 Revelar datos originales',
+    inPageHide: '🙈 Ocultar datos originales'
   }
 };
 

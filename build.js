@@ -30,7 +30,7 @@ function baseManifest() {
     description: 'Detecta e protege dados sensíveis antes de enviar para ChatGPT, Gemini, Claude, Copilot, Mistral, Perplexity e DeepSeek.',
     permissions: ['storage', 'activeTab', 'scripting', 'clipboardRead', 'clipboardWrite'],
     host_permissions: HOSTS,
-    content_scripts: [{ matches: HOSTS, js: ['adapters.js', 'sanitize.js', 'content.js'], world: 'ISOLATED' }],
+    content_scripts: [{ matches: HOSTS, js: ['adapters.js', 'sanitize.js', 'i18n.js', 'content.js'], world: 'ISOLATED' }],
     action: { default_popup: 'popup.html', default_icon: ICON_MAP },
     icons: ICON_MAP,
   };
@@ -42,7 +42,7 @@ const manifests = {
     ...baseManifest(),
     background: { scripts: ['background.js'] },
     // Firefox não suporta "world" em content_scripts; ISOLATED é o valor por omissão.
-    content_scripts: [{ matches: HOSTS, js: ['adapters.js', 'sanitize.js', 'content.js'] }],
+    content_scripts: [{ matches: HOSTS, js: ['adapters.js', 'sanitize.js', 'i18n.js', 'content.js'] }],
     browser_specific_settings: {
       gecko: {
         id: 'lexguard@extension',

@@ -99,6 +99,17 @@
   }
 
   function checkInput() {
+    // SPA muda o pathname sem reload: troca a conversa ativa e o seu mapa.
+    // shortcut: spans já restaurados de outra conversa só voltam a placeholders com reload.
+    if (location.pathname !== currentPath) {
+      currentPath = location.pathname;
+      conversationMap = {};
+      restoreRegistry.clear();
+      restoreVisible = false;
+      const tg = document.getElementById('lexguard-toggle');
+      if (tg) { tg.style.display = 'none'; tg.textContent = t('inPageReveal'); }
+      loadConversationMap();
+    }
     const input = findInput();
     if (!input) return;
 
@@ -153,7 +164,21 @@
   }
 
   // Mantém as opções em sincronia se as Definições mudarem com a página aberta.
-  chrome.storage.onChanged.addListener(() => loadSanitizeOptions());
+  chrome.storage.onChanged.addListener((changes) => {
+    loadSanitizeOptions();
+    if (changes.extensionEnabled) {
+      const enabled = !!changes.extensionEnabled.newValue;
+      const ui = document.getElementById(UI_ID);
+      if (ui) ui.style.display = enabled ? '' : 'none';
+      if (enabled) scheduleScan();
+    }
+    for (const key of Object.keys(changes)) {
+      if (key.startsWith('lg:map:')) {
+        conversationMap = changes[key].newValue || {};
+        scheduleScan();
+      }
+    }
+  });
 
   /**
    * Escreve o texto sanitizado no campo sincronizando o estado da página:
@@ -186,6 +211,40 @@
     });
   }
 
+  function placeholderParts(ph) {
+    const m = /^\[(.+)_(\d+)\]$/.exec(ph);
+    return m ? { category: m[1], index: Number(m[2]) } : null;
+  }
+
+  /**
+   * Renumera placeholders que colidem com a conversa: o motor conta por chamada,
+   * por isso dois envios na mesma conversa podem gerar o mesmo [NOME_1] com
+   * valores diferentes. Sem isto, o restauro devolveria o valor errado.
+   */
+  function avoidCollisions(text, map) {
+    const used = {};
+    for (const ph of Object.keys(conversationMap)) {
+      const parts = placeholderParts(ph);
+      if (!parts) continue;
+      (used[parts.category] = used[parts.category] || new Set()).add(parts.index);
+    }
+    const outMap = {};
+    let outText = text;
+    for (const [ph, value] of Object.entries(map)) {
+      if (conversationMap[ph] === value) { outMap[ph] = value; continue; }
+      const parts = placeholderParts(ph);
+      if (!parts) { outMap[ph] = value; continue; }
+      const set = used[parts.category] || (used[parts.category] = new Set());
+      let index = parts.index;
+      while (set.has(index) && index < parts.index + 1000) index++;
+      set.add(index);
+      const newPh = `[${parts.category}_${index}]`;
+      if (newPh !== ph) outText = outText.split(ph).join(newPh);
+      outMap[newPh] = value;
+    }
+    return { text: outText, map: outMap };
+  }
+
   /**
    * Sanitiza o campo antes do envio. Devolve o resultado ou null (nada a proteger).
    */
@@ -197,9 +256,11 @@
       customRules: sanitizeOptions.customRules,
     });
     if (!result.count) return null;
-    writeField(input, result.text);
-    storeMap(result.map);
-    return result;
+    const adjusted = avoidCollisions(result.text, result.map);
+    writeField(input, adjusted.text);
+    storeMap(adjusted.map);
+    Object.assign(conversationMap, adjusted.map);
+    return { ...result, text: adjusted.text, map: adjusted.map };
   }
 
   function onBeforeSend() {
@@ -208,7 +269,9 @@
     if (!input) return;
     const result = sanitizeBeforeSend(input);
     if (result) {
+      protectedCount += result.count;
       const categories = [...new Set(result.matches.map(m => m.category))].join(', ');
+      showProtected(protectedCount, categories);
       console.log(`[LexGuard] ${result.count} dado(s) protegido(s) antes do envio — categorias: ${categories}`);
     }
   }
@@ -225,7 +288,138 @@
     onBeforeSend();
   }, { capture: true });
 
+  // ===== UI na página (2.4) e restauro da resposta (2.6 / 2.7) =====
+
+  const UI_ID = 'lexguard-inpage-ui';
+  const PANEL_STYLE = 'background:#111827;color:#e5e7eb;border:1px solid #374151;border-radius:8px;padding:8px 12px;box-shadow:0 4px 12px rgba(0,0,0,.35);';
+  const PLACEHOLDER_TEST = /\[[A-ZÁÉÍÓÚÃÕÂÊÔÀ_]+_\d+\]/;
+  let restoreVisible = false; // começa sempre oculto (armadilha: nunca revelar sem ação do utilizador)
+  let protectedCount = 0;
+  let conversationMap = {};
+  let currentPath = location.pathname;
+  const restoreRegistry = new Map(); // span -> { placeholder, original }; originais só em memória
+
+  function t(key, vars) {
+    const dict = (typeof getTranslations === 'function') ? getTranslations(sanitizeOptions.lang || 'pt') : {};
+    let s = dict[key] || key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
+    return s;
+  }
+
+  function ensureUI() {
+    let ui = document.getElementById(UI_ID);
+    if (ui) return ui;
+    ui = document.createElement('div');
+    ui.id = UI_ID;
+    ui.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483647;display:flex;flex-direction:column;align-items:flex-end;gap:8px;font:13px/1.4 system-ui,sans-serif;';
+    const badge = document.createElement('div');
+    badge.id = 'lexguard-badge';
+    badge.style.cssText = `display:none;${PANEL_STYLE}`;
+    const toggle = document.createElement('button');
+    toggle.id = 'lexguard-toggle';
+    toggle.type = 'button';
+    toggle.style.cssText = `display:none;${PANEL_STYLE}font-size:13px;cursor:pointer;`;
+    toggle.textContent = t('inPageReveal');
+    toggle.addEventListener('click', () => {
+      restoreVisible = !restoreVisible;
+      for (const [span, rec] of restoreRegistry) {
+        span.textContent = restoreVisible ? rec.original : rec.placeholder;
+      }
+      toggle.textContent = t(restoreVisible ? 'inPageHide' : 'inPageReveal');
+    });
+    ui.append(badge, toggle);
+    (document.documentElement || document.body).appendChild(ui);
+    return ui;
+  }
+
+  function showProtected(count, categories) {
+    const ui = ensureUI();
+    const badge = ui.querySelector('#lexguard-badge');
+    badge.textContent = t('inPageBadge', { n: count });
+    badge.title = categories;
+    badge.style.display = 'block';
+    const toast = document.createElement('div');
+    toast.style.cssText = PANEL_STYLE;
+    toast.textContent = t('inPageToast', { n: count });
+    ui.appendChild(toast);
+    setTimeout(() => toast.remove(), 4000);
+  }
+
+  function currentMapKey() {
+    return `lg:map:${hostname}:${location.pathname || '/'}`;
+  }
+
+  function loadConversationMap() {
+    chrome.storage.local.get([currentMapKey()], (res) => {
+      conversationMap = res[currentMapKey()] || {};
+      scheduleScan();
+    });
+  }
+
+  /**
+   * Substitui placeholders conhecidos por spans (mascarados) nos nós de texto da
+   * resposta, preservando markdown/elementos; o original vive só no registry.
+   */
+  function wrapPlaceholders() {
+    if (!Object.keys(conversationMap).length) return;
+    const input = findInput();
+    const ui = document.getElementById(UI_ID);
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!PLACEHOLDER_TEST.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
+        if (input && input.contains(node)) return NodeFilter.FILTER_REJECT;
+        if (ui && ui.contains(node)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      const text = node.nodeValue;
+      const frag = document.createDocumentFragment();
+      const re = new RegExp(PLACEHOLDER_TEST.source, 'g');
+      let last = 0, m;
+      while ((m = re.exec(text)) !== null) {
+        const ph = m[0];
+        if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+        const original = conversationMap[ph];
+        if (original) {
+          const span = document.createElement('span');
+          span.dataset.lgRestore = 'masked';
+          span.textContent = restoreVisible ? original : ph;
+          frag.appendChild(span);
+          restoreRegistry.set(span, { placeholder: ph, original });
+        } else {
+          frag.appendChild(document.createTextNode(ph));
+        }
+        last = m.index + ph.length;
+      }
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    }
+    const toggle = document.getElementById('lexguard-toggle');
+    if (toggle && restoreRegistry.size) toggle.style.display = 'block';
+  }
+
+  let scanQueued = false;
+  function scheduleScan() {
+    if (scanQueued) return;
+    scanQueued = true;
+    setTimeout(() => { scanQueued = false; wrapPlaceholders(); }, 300);
+  }
+
+  // Observa novas respostas; ignora mutações da própria UI.
+  new MutationObserver((records) => {
+    const ui = document.getElementById(UI_ID);
+    for (const r of records) {
+      if (ui && (r.target === ui || ui.contains(r.target))) continue;
+      scheduleScan();
+      return;
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+
   loadSanitizeOptions();
+  loadConversationMap();
 
   // Tentar imediatamente
   checkInput();
