@@ -291,6 +291,136 @@
     return rest === parseInt(cpf[10], 10);
   }
 
+  // Confiança: contexto/checksum = high, standalone = medium, resto = low.
+  const HIGH_CONFIDENCE_TYPES = new Set([
+    'NAME_INTRO', 'NAME_CONTEXT', 'NAME_TITLE', 'LEGAL_PARTY', 'ROLE_NAME', 'NAME_ACTION', 'SIGNATURE',
+    'PHONE_CTX', 'COMPANY_CTX', 'PROJECT_NAME', 'PASSPORT', 'CPF_BR_RAW', 'RG_BR', 'CNH_BR',
+    'DRIVING_LICENSE', 'TITULO_BR', 'NIF_PT', 'NISS_PT', 'UTENTE_PT', 'CC_PT_NEW', 'CC_PT_RELAXED',
+    'RFC_MX', 'CURP_MX', 'CEDULA_CO', 'DNI_PE', 'SSN_US_CTX', 'NHS_UK', 'LOCATION_RESIDENCE',
+    'LOCATION_BIRTH', 'ADDRESS', 'CEP', 'CP_PT_CTX', 'NIB_PT', 'SORT_CODE_UK', 'BANK_ACCOUNT_UK',
+    'BANK_ACCOUNT', 'SWIFT', 'CVV', 'MB_REF', 'SALARY', 'API_KEY_OPENAI', 'API_KEY_ANTHROPIC',
+    'API_KEY_GITHUB', 'API_KEY_GOOGLE', 'API_KEY_AWS', 'API_KEY_STRIPE', 'API_KEY_AZURE',
+    'JWT_TOKEN', 'URL_TOKEN', 'CREDENTIAL', 'PASSWORD', 'DISEASE', 'ALLERGY', 'TREATMENT',
+    'MENTAL_HEALTH', 'PREGNANCY', 'CID_CODE', 'CID_CTX', 'MEDICATION', 'EXAM', 'BIOMETRIC_HEIGHT',
+    'BIOMETRIC_WEIGHT', 'BLOOD_TYPE',
+  ]);
+  const MEDIUM_CONFIDENCE_TYPES = new Set([
+    'NAME_FULL', 'CITY_STANDALONE', 'PASSPORT_STAND', 'CP_PT_STAND', 'PROJECT_STAND', 'EMAIL',
+    'PHONE_PT_MOBILE', 'PHONE_PT_LAND', 'PHONE_PT_FMT', 'PHONE_US', 'PHONE_INTL', 'PHONE_INTL_ZONE',
+    'CPF_BR', 'CNPJ_FMT', 'CNPJ_CTX', 'DNI_NIE_ES', 'CIF_ES', 'RUC_PE', 'SSN_US', 'ITIN_US',
+    'NINO_UK', 'POSTCODE_UK', 'ZIP_US_PLUS4', 'SS_FR', 'CODICE_FISCALE_IT', 'IBAN', 'CREDIT_CARD',
+    'CRYPTO_ETH', 'CRYPTO_BTC', 'DATE', 'DATE_ISO', 'DATE_TEXT_PT', 'DATE_TEXT_EN', 'AGE',
+    'SOCIAL_HANDLE', 'USERNAME', 'PROFILE_URL', 'PERSONAL_URL', 'MATRICULA_PT', 'MATRICULA_BR',
+    'IP_PRIVATE', 'GPS', 'COMPANY', 'MONEY_TEXT', 'MONEY_EUR', 'MONEY', 'MONEY_USD',
+  ]);
+  const CHECKSUM_TYPES = new Set(['CPF_BR', 'CPF_BR_RAW', 'CNPJ_FMT', 'CNPJ_CTX', 'NIF_PT', 'NIF_CORP', 'IBAN', 'DNI_NIE_ES']);
+  const CONFIDENCE_ORDER = { low: 0, medium: 1, high: 2 };
+
+  function digitsOnly(value) {
+    return (String(value).match(/\d/g) || []).join('');
+  }
+
+  function isValidCNPJ(value) {
+    const cnpj = digitsOnly(value);
+    if (cnpj.length !== 14 || /^(\d)\1+$/.test(cnpj)) return false;
+    const weights = [
+      [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2],
+      [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2],
+    ];
+    for (let i = 0; i < 2; i++) {
+      let sum = 0;
+      for (let j = 0; j < weights[i].length; j++) sum += parseInt(cnpj[j], 10) * weights[i][j];
+      let digit = (sum * 10) % 11;
+      if (digit === 10) digit = 0;
+      if (digit !== parseInt(cnpj[12 + i], 10)) return false;
+    }
+    return true;
+  }
+
+  function isValidNIF(value) {
+    const match = String(value).match(/(\d{9})/);
+    if (!match || !/^[1-9]/.test(match[1])) return false;
+    let sum = 0;
+    for (let i = 0; i < 8; i++) sum += parseInt(match[1][i], 10) * (9 - i);
+    return (sum % 11) % 10 === parseInt(match[1][8], 10);
+  }
+
+  function isValidIBAN(value) {
+    const iban = String(value).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (iban.length < 15 || iban.length > 34 || !/^[A-Z]{2}\d{2}/.test(iban)) return false;
+    const rearranged = iban.slice(4) + iban.slice(0, 4);
+    let remainder = 0;
+    for (const ch of rearranged) {
+      const part = /\d/.test(ch) ? ch : String(ch.charCodeAt(0) - 55);
+      for (const digit of part) remainder = (remainder * 10 + Number(digit)) % 97;
+    }
+    return remainder === 1;
+  }
+
+  function isValidDNI_NIE(value) {
+    const id = String(value).replace(/\s/g, '').toUpperCase();
+    if (!/^[0-9XYZ]\d{7}[TRWAGMYFPDXBNJZSQVHLCKE]$/.test(id)) return false;
+    const prefix = { X: '0', Y: '1', Z: '2' }[id[0]] || id[0];
+    const number = parseInt(prefix + id.slice(1, 8), 10);
+    return 'TRWAGMYFPDXBNJZSQVHLCKE'[number % 23] === id[8];
+  }
+
+  function isValidDocument(type, value) {
+    if (type === 'CPF_BR' || type === 'CPF_BR_RAW') return isValidCPF(digitsOnly(value));
+    if (type === 'CNPJ_FMT' || type === 'CNPJ_CTX') return isValidCNPJ(value);
+    if (type === 'NIF_PT' || type === 'NIF_CORP') return isValidNIF(value);
+    if (type === 'IBAN') return isValidIBAN(value);
+    if (type === 'DNI_NIE_ES') return isValidDNI_NIE(value);
+    return true;
+  }
+
+  function getConfidence(type, value) {
+    if (CHECKSUM_TYPES.has(type)) return isValidDocument(type, value) ? 'high' : 'low';
+    if (HIGH_CONFIDENCE_TYPES.has(type)) return 'high';
+    if (MEDIUM_CONFIDENCE_TYPES.has(type)) return 'medium';
+    return 'low';
+  }
+
+  const LANGUAGE_HINTS = {
+    pt: /\b(?:não|você|senhor|senhora|obrigado|obrigada|por favor|meu|minha|seu|sua|estou|sou|tenho|com|para|dos|das|uma|é)\b|ão|ã|ç/i,
+    en: /\b(?:the|and|you|your|with|this|that|have|from|please|thank|hello|my name is|i am|is|are|was|were)\b/i,
+    es: /\b(?:usted|ustedes|señor|señora|gracias|por favor|mi nombre|me llamo|soy|tengo|con|para|los|las|una|estoy)\b|ñ|¿|¡/i,
+  };
+
+  function detectLanguage(text) {
+    const sample = String(text || '').toLowerCase();
+    const scores = { pt: 0, en: 0, es: 0 };
+    for (const lang of Object.keys(LANGUAGE_HINTS)) {
+      const hits = sample.match(new RegExp(LANGUAGE_HINTS[lang].source, 'gi'));
+      scores[lang] = hits ? hits.length : 0;
+    }
+    const best = Object.keys(scores).sort((a, b) => scores[b] - scores[a])[0];
+    return scores[best] > 0 ? best : 'pt';
+  }
+
+  function validateCustomRule(regex) {
+    if (typeof regex !== 'string' || !regex.trim()) return 'empty';
+    if (regex.length > 200) return 'tooLong';
+    try { new RegExp(regex); return null; } catch (e) { return 'invalid'; }
+  }
+
+  function compileCustomRules(rules) {
+    if (!Array.isArray(rules)) return [];
+    const compiled = [];
+    for (const rule of rules) {
+      if (!rule || rule.enabled === false || validateCustomRule(rule.regex)) continue;
+      try {
+        compiled.push({
+          regex: new RegExp(rule.regex, 'g'),
+          type: 'CUSTOM',
+          category: rule.category || 'DATA',
+          group: 'custom',
+        });
+      } catch (e) {}
+    }
+    return compiled;
+  }
+
   const PLACEHOLDER_MAP = {
     pt: 'DADO',
     en: 'DATA',
@@ -368,7 +498,7 @@
     }
   };
 
-  function sanitize(text, groups = null, lang = 'pt') {
+  function sanitize(text, groups = null, lang = null, options = {}) {
     if (!groups) {
       groups = { 
         identification: true, 
@@ -378,17 +508,21 @@
         health: true 
       };
     }
-    if (text == null || text === '') return { text: text || '', map: {}, count: 0 };
+    if (text == null || text === '') return { text: text || '', map: {}, count: 0, matches: [] };
     const map = {};
+    const matches = [];
     const categoryCounters = {};
     let totalCounter = 0;
     const originalText = String(text);
     const cleanText = originalText;
-    
-    const currentLang = LOCALIZED_CATEGORIES[lang] ? lang : 'pt';
+
+    const threshold = CONFIDENCE_ORDER[options.threshold] || 0;
+    const currentLang = LOCALIZED_CATEGORIES[lang]
+      ? lang
+      : (LOCALIZED_CATEGORIES[options.uiLanguage] ? options.uiLanguage : detectLanguage(text));
     const categories = LOCALIZED_CATEGORIES[currentLang];
 
-    const matches = [];
+    const found = [];
     for (const { regex, type, group } of ALL_PATTERNS) {
       if (!groups[group]) continue;
       try {
@@ -396,22 +530,42 @@
         const re = new RegExp(regex.source, flags);
         let m;
         while ((m = re.exec(cleanText)) !== null) {
-          matches.push({
+          found.push({
             index: m.index,
             end: m.index + m[0].length,
             match: m[0],
             type,
             group,
+            category: null,
+            confidence: getConfidence(type, m[0]),
           });
         }
       } catch (e) {}
     }
 
-    matches.sort((a, b) => a.index - b.index || b.match.length - a.match.length);
+    for (const rule of compileCustomRules(options.customRules)) {
+      const re = rule.regex;
+      let m;
+      while ((m = re.exec(cleanText)) !== null) {
+        if (m[0].length === 0) { re.lastIndex++; continue; }
+        found.push({
+          index: m.index,
+          end: m.index + m[0].length,
+          match: m[0],
+          type: rule.type,
+          group: rule.group,
+          category: rule.category,
+          confidence: 'high',
+        });
+      }
+    }
+
+    found.sort((a, b) => a.index - b.index || b.match.length - a.match.length);
 
     const filtered = [];
     let lastEnd = -1;
-    for (const m of matches) {
+    for (const m of found) {
+      if (CONFIDENCE_ORDER[m.confidence] < threshold) continue;
       if (m.index >= lastEnd) {
         filtered.push(m);
         lastEnd = m.end;
@@ -422,7 +576,7 @@
     let prevEnd = 0;
     for (const m of filtered) {
       totalCounter++;
-      const categoryKey = CATEGORY_MAP[m.type] || 'DATA';
+      const categoryKey = m.category || CATEGORY_MAP[m.type] || 'DATA';
       const localizedCategory = categories[categoryKey] || 'DADO';
       
       if (!categoryCounters[categoryKey]) {
@@ -432,19 +586,31 @@
       
       const placeholder = `[${localizedCategory}_${categoryCounters[categoryKey]}]`;
       map[placeholder] = m.match;
+      matches.push({
+        placeholder,
+        type: m.type,
+        category: categoryKey,
+        confidence: m.confidence,
+        index: m.index,
+        original: m.match,
+        group: m.group,
+      });
       result += cleanText.slice(prevEnd, m.index) + placeholder;
       prevEnd = m.end;
     }
     result += cleanText.slice(prevEnd);
 
-    return { text: result, map, count: totalCounter };
+    return { text: result, map, count: totalCounter, matches };
   }
 
   function getPlaceholderPrefix(lang) {
     return PLACEHOLDER_MAP[lang] || 'DADO';
   }
 
-  const LexGuardSanitize = { sanitize, PATTERN_GROUPS, ALL_PATTERNS, isValidCPF, CATEGORY_MAP, LOCALIZED_CATEGORIES };
+  const LexGuardSanitize = {
+    sanitize, PATTERN_GROUPS, ALL_PATTERNS, isValidCPF, CATEGORY_MAP, LOCALIZED_CATEGORIES,
+    detectLanguage, validateCustomRule, CONFIDENCE_ORDER,
+  };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = LexGuardSanitize;

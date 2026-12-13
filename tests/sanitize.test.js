@@ -53,7 +53,69 @@ test('nomes e cidades com contexto são detetados', () => {
 });
 
 test('entradas vazias e contrato de saída', () => {
-  assert.deepEqual(sanitize(null), { text: '', map: {}, count: 0 });
+  assert.deepEqual(sanitize(null), { text: '', map: {}, count: 0, matches: [] });
   const result = sanitize('NIF: 123456789');
-  assert.deepEqual(Object.keys(result).sort(), ['count', 'map', 'text']);
+  assert.deepEqual(Object.keys(result).sort(), ['count', 'map', 'matches', 'text']);
+  assert.deepEqual(Object.keys(result.matches[0]).sort(), [
+    'category', 'confidence', 'group', 'index', 'original', 'placeholder', 'type',
+  ]);
+});
+
+test('confiança por contexto, standalone e checksum', () => {
+  assert.equal(sanitize('Meu nome é João Silva').matches[0].confidence, 'high');
+  assert.equal(sanitize('joao@x.com').matches[0].confidence, 'medium');
+  assert.equal(sanitize('Lisboa é uma cidade europeia').matches[0].confidence, 'medium');
+  assert.equal(sanitize('529.982.247-25').matches[0].confidence, 'high');
+  assert.equal(sanitize('111.111.111-11').matches[0].confidence, 'low');
+});
+
+test('validações de CNPJ, NIF, IBAN e DNI/NIE', () => {
+  const cases = [
+    ['11.444.777/0001-61', 'high'],
+    ['11.444.777/0001-62', 'low'],
+    ['NIF: 123456782', 'high'],
+    ['NIF: 123456789', 'low'],
+    ['PT50 0002 0123 1234 5678 9015 4', 'high'],
+    ['PT50 0002 0123 1234 5678 9015 5', 'low'],
+    ['12345678Z', 'high'],
+    ['12345678A', 'low'],
+  ];
+  for (const [text, confidence] of cases) {
+    const result = sanitize(text);
+    assert.equal(result.count, 1, text);
+    assert.equal(result.matches[0].confidence, confidence, text);
+  }
+});
+
+test('limiar ignora matches abaixo do nível configurado', () => {
+  const text = 'Meu nome é João Silva, email joao@x.com';
+  assert.equal(sanitize(text, null, 'pt', { threshold: 'low' }).count, 2);
+  const filtered = sanitize(text, null, 'pt', { threshold: 'high' });
+  assert.equal(filtered.count, 1);
+  assert.equal(filtered.matches[0].type, 'NAME_CONTEXT');
+  // o email ficou abaixo do limiar: permanece no texto, sem placeholder
+  assert.ok(filtered.text.includes('joao@x.com'));
+});
+
+test('regras personalizadas são validadas e aplicadas', () => {
+  const rule = { id: '1', name: 'Interno', regex: 'ABC-\\d+', category: 'ID', enabled: true };
+  const result = sanitize('ABC-123', null, 'pt', { customRules: [rule] });
+  assert.equal(result.text, '[DOCUMENTO_1]');
+  assert.equal(result.matches[0].type, 'CUSTOM');
+  assert.equal(result.matches[0].category, 'ID');
+  assert.equal(sanitize('ABC-123', null, 'pt', { customRules: [{ ...rule, enabled: false }] }).count, 0);
+  assert.equal(sanitize('ABC-123', null, 'pt', { customRules: [{ ...rule, regex: '[' }] }).count, 0);
+  assert.equal(sanitize('ABC-123', null, 'pt', { customRules: [{ ...rule, regex: 'a'.repeat(201) }] }).count, 0);
+  assert.equal(LexGuardSanitize.validateCustomRule('['), 'invalid');
+  assert.equal(LexGuardSanitize.validateCustomRule('a'.repeat(201)), 'tooLong');
+  assert.equal(LexGuardSanitize.validateCustomRule('\\d+'), null);
+});
+
+test('deteção de idioma e lang explícito', () => {
+  assert.equal(LexGuardSanitize.detectLanguage('My name is John Smith and I am here'), 'en');
+  assert.equal(LexGuardSanitize.detectLanguage('Meu nome é João Silva, não estou aqui'), 'pt');
+  assert.equal(LexGuardSanitize.detectLanguage('Me llamo Juan, por favor'), 'es');
+  assert.equal(LexGuardSanitize.detectLanguage('12345'), 'pt');
+  assert.equal(sanitize('My name is John Smith', null, 'pt').text, '[NOME_1]');
+  assert.equal(sanitize('My name is John Smith').text, '[NAME_1]');
 });

@@ -29,12 +29,22 @@
   const statusBadgeActive = document.getElementById("status-badge-active");
   const appContainer = document.getElementById("app-container");
   const tabContentArea = document.getElementById("tab-content-area");
+  const detectionThresholdSelect = document.getElementById("detection-threshold");
+  const customRuleNameInput = document.getElementById("custom-rule-name");
+  const customRuleRegexInput = document.getElementById("custom-rule-regex");
+  const customRuleCategorySelect = document.getElementById("custom-rule-category");
+  const btnAddCustomRule = document.getElementById("btn-add-custom-rule");
+  const customRulesList = document.getElementById("custom-rules-list");
+  const customRuleTestInput = document.getElementById("custom-rule-test");
+  const customRuleTestResult = document.getElementById("custom-rule-test-result");
 
   // ===== State =====
   let currentMap = {};
   let currentLang = "pt";
   let extensionEnabled = true;
   let includeInstructions = true;
+  let detectionThreshold = "low";
+  let customRules = [];
 
   // ===== Tab Navigation =====
   tabBtns.forEach((btn) => {
@@ -113,6 +123,8 @@
       }
       languageSelect.value = currentLang;
     }
+
+    renderCustomRules();
   }
 
   function setLanguage(lang) {
@@ -197,6 +209,10 @@
     };
   }
 
+  function getSanitizeOptions() {
+    return { threshold: detectionThreshold, customRules };
+  }
+
   function getInstruction() {
     const t = getTranslations(currentLang);
     return t.instruction;
@@ -247,7 +263,7 @@
         if (wrapper) wrapper.classList.remove("scanning");
         return;
       }
-      const sanitizeResult = LexGuardSanitize.sanitize(text, getActiveGroups(), currentLang);
+      const sanitizeResult = LexGuardSanitize.sanitize(text, getActiveGroups(), currentLang, getSanitizeOptions());
       manualMap = sanitizeResult.map;
       if (manualSanitizedOut) manualSanitizedOut.value = sanitizeResult.text;
       if (btnCopyManual) btnCopyManual.disabled = sanitizeResult.count === 0;
@@ -284,7 +300,7 @@
 
       // If extension is disabled, show raw text without sanitization
       const sanitizeResult = extensionEnabled
-        ? LexGuardSanitize.sanitize(rawText, getActiveGroups(), currentLang)
+        ? LexGuardSanitize.sanitize(rawText, getActiveGroups(), currentLang, getSanitizeOptions())
         : { text: rawText, map: {}, count: 0 };
       sanitizedTextarea.value = sanitizeResult.text;
       statusCountEl.textContent = String(sanitizeResult.count);
@@ -473,7 +489,7 @@
     }
   });
 
-  // ===== Settings Toggles =====
+  // ===== Settings =====
   function saveSettings() {
     chrome.storage.local.set({
       settings: {
@@ -482,20 +498,114 @@
         legal: toggleLegal.checked,
         corporate: toggleCorporate.checked,
         health: toggleHealth.checked,
+        detectionThreshold,
       },
     });
   }
 
-  [
-    toggleIdentification,
-    toggleFinancial,
-    toggleLegal,
-    toggleCorporate,
-    toggleHealth,
-  ].forEach((toggle) => {
-    if (toggle) {
-      toggle.addEventListener("change", saveSettings);
+  function onSettingChange() {
+    if (detectionThresholdSelect) detectionThreshold = detectionThresholdSelect.value;
+    saveSettings();
+    const includeInstructionsVal = toggleInstructions ? toggleInstructions.checked : true;
+    chrome.storage.local.set({ includeInstructions: includeInstructionsVal }, () => {
+      initEnviar();
+      if (rawTextInput && rawTextInput.value) processManualSanitize(rawTextInput.value);
+    });
+  }
+
+  const settingInputs = [
+    toggleIdentification, toggleFinancial, toggleLegal,
+    toggleCorporate, toggleHealth, toggleInstructions, detectionThresholdSelect,
+  ];
+  settingInputs.forEach((el) => {
+    if (el) el.addEventListener("change", onSettingChange);
+  });
+
+  // ===== Custom Rules UI =====
+  const RULE_ERROR_KEYS = { empty: "ruleEmpty", tooLong: "ruleTooLong", invalid: "ruleInvalid" };
+
+  function persistCustomRules() {
+    renderCustomRules();
+    chrome.storage.local.set({ customRules }, () => {
+      initEnviar();
+      if (rawTextInput && rawTextInput.value) processManualSanitize(rawTextInput.value);
+    });
+  }
+
+  function renderCustomRules() {
+    if (!customRulesList) return;
+    const t = getTranslations(currentLang);
+    customRulesList.replaceChildren();
+    if (!customRules.length) {
+      const empty = document.createElement("p");
+      empty.className = "data-map-empty";
+      empty.textContent = t.customRulesEmpty;
+      customRulesList.appendChild(empty);
+      return;
     }
+    customRules.forEach((rule) => {
+      const item = document.createElement("div");
+      item.className = "data-map-item";
+      const name = document.createElement("span");
+      name.className = "data-map-key";
+      name.textContent = rule.name;
+      const regex = document.createElement("span");
+      regex.className = "data-map-value";
+      regex.textContent = rule.regex;
+      const remove = document.createElement("button");
+      remove.className = "btn btn--danger rule-remove";
+      remove.textContent = "×";
+      remove.title = t.btnRemoveRule;
+      remove.addEventListener("click", () => {
+        customRules = customRules.filter((r) => r.id !== rule.id);
+        persistCustomRules();
+      });
+      item.append(name, regex, remove);
+      customRulesList.appendChild(item);
+    });
+  }
+
+  function runRuleTest() {
+    if (!customRuleTestResult) return;
+    const t = getTranslations(currentLang);
+    const regex = customRuleRegexInput ? customRuleRegexInput.value : "";
+    const error = LexGuardSanitize.validateCustomRule(regex);
+    if (error) {
+      customRuleTestResult.textContent = t[RULE_ERROR_KEYS[error]] || t.ruleInvalid;
+      return;
+    }
+    const text = customRuleTestInput ? customRuleTestInput.value : "";
+    const result = LexGuardSanitize.sanitize(text, null, null, {
+      threshold: "low",
+      customRules: [{ id: "test", name: "", regex, category: "DATA", enabled: true }],
+    });
+    customRuleTestResult.textContent = result.text;
+  }
+
+  if (btnAddCustomRule) {
+    btnAddCustomRule.addEventListener("click", () => {
+      const t = getTranslations(currentLang);
+      const regex = customRuleRegexInput ? customRuleRegexInput.value : "";
+      const error = LexGuardSanitize.validateCustomRule(regex);
+      if (error) {
+        showToast(t[RULE_ERROR_KEYS[error]] || t.ruleInvalid);
+        return;
+      }
+      customRules.push({
+        id: String(Date.now()),
+        name: (customRuleNameInput && customRuleNameInput.value.trim()) || regex,
+        regex,
+        category: (customRuleCategorySelect && customRuleCategorySelect.value) || "DATA",
+        enabled: true,
+      });
+      if (customRuleNameInput) customRuleNameInput.value = "";
+      if (customRuleRegexInput) customRuleRegexInput.value = "";
+      persistCustomRules();
+    });
+  }
+
+  [customRuleTestInput, customRuleRegexInput].forEach((el) => {
+    if (el) el.addEventListener("input", debounce(runRuleTest, 200));
   });
 
   // ===== Clear Data =====
@@ -546,54 +656,33 @@
 
   // ===== Load Settings =====
   function loadSettings() {
-    chrome.storage.local.get(["settings", "uiLanguage", "extensionEnabled", "includeInstructions"], (result) => {
-      if (result.settings) {
-        if (toggleIdentification) toggleIdentification.checked = !!result.settings.identification;
-        if (toggleFinancial) toggleFinancial.checked = !!result.settings.financial;
-        if (toggleLegal) toggleLegal.checked = !!result.settings.legal;
-        if (toggleCorporate) toggleCorporate.checked = !!result.settings.corporate;
-        if (toggleHealth) toggleHealth.checked = !!result.settings.health;
-      }
-      
-      if (result.includeInstructions !== undefined && toggleInstructions) {
-        toggleInstructions.checked = result.includeInstructions;
-      }
-      
-      if (result.uiLanguage) currentLang = result.uiLanguage;
-      if (result.extensionEnabled !== undefined) extensionEnabled = result.extensionEnabled;
-      
-      applyI18n();
-      updatePowerUI();
-      initEnviar();
-    });
+    chrome.storage.local.get(
+      ["settings", "uiLanguage", "extensionEnabled", "includeInstructions", "customRules"],
+      (result) => {
+        if (result.settings) {
+          if (toggleIdentification) toggleIdentification.checked = !!result.settings.identification;
+          if (toggleFinancial) toggleFinancial.checked = !!result.settings.financial;
+          if (toggleLegal) toggleLegal.checked = !!result.settings.legal;
+          if (toggleCorporate) toggleCorporate.checked = !!result.settings.corporate;
+          if (toggleHealth) toggleHealth.checked = !!result.settings.health;
+          detectionThreshold = ["low", "medium", "high"].includes(result.settings.detectionThreshold)
+            ? result.settings.detectionThreshold
+            : "low";
+          if (detectionThresholdSelect) detectionThresholdSelect.value = detectionThreshold;
+        }
 
-    // Add listeners for all toggles
-    const allToggles = [
-      toggleIdentification, toggleFinancial, toggleLegal, 
-      toggleCorporate, toggleHealth, toggleInstructions
-    ];
-    
-    allToggles.forEach(toggle => {
-      if (!toggle) return;
-      toggle.addEventListener("change", () => {
-        const settings = {
-          identification: toggleIdentification.checked,
-          financial: toggleFinancial.checked,
-          legal: toggleLegal.checked,
-          corporate: toggleCorporate.checked,
-          health: toggleHealth.checked
-        };
-        const includeInstructionsVal = toggleInstructions ? toggleInstructions.checked : true;
-        
-        chrome.storage.local.set({ 
-          settings: settings,
-          includeInstructions: includeInstructionsVal 
-        }, () => {
-          initEnviar();
-          if (rawTextInput && rawTextInput.value) processManualSanitize(rawTextInput.value);
-        });
-      });
-    });
+        if (result.includeInstructions !== undefined && toggleInstructions) {
+          toggleInstructions.checked = result.includeInstructions;
+        }
+        if (Array.isArray(result.customRules)) customRules = result.customRules;
+        if (result.uiLanguage) currentLang = result.uiLanguage;
+        if (result.extensionEnabled !== undefined) extensionEnabled = result.extensionEnabled;
+
+        applyI18n();
+        updatePowerUI();
+        initEnviar();
+      },
+    );
   }
 
   // ===== Upload Logic =====
@@ -642,7 +731,7 @@
     const reader = new FileReader();
     reader.onload = async function (e) {
       const content = e.target.result;
-      const sanitizeResult = LexGuardSanitize.sanitize(content, getActiveGroups(), currentLang);
+      const sanitizeResult = LexGuardSanitize.sanitize(content, getActiveGroups(), currentLang, getSanitizeOptions());
       
       const groupLabels = {
         identification: "Identificação",

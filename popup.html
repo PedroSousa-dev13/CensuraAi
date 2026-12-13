@@ -469,6 +469,46 @@
                     </div>
 
                     <div class="config-section">
+                        <h3 class="config-section-title" data-i18n="sectionDetection">Deteção</h3>
+                        <div class="config-item">
+                            <div class="config-item-info">
+                                <span class="config-item-label" data-i18n="thresholdLabel">Limiar de Confiança</span>
+                                <span class="config-item-desc" data-i18n="thresholdDesc">Ignora correspondências abaixo do limiar.</span>
+                            </div>
+                            <select id="detection-threshold" class="select-field" style="max-width: 130px;">
+                                <option value="low" data-i18n="thresholdLow">Baixo</option>
+                                <option value="medium" data-i18n="thresholdMedium">Médio</option>
+                                <option value="high" data-i18n="thresholdHigh">Alto</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="config-section">
+                        <h3 class="config-section-title" data-i18n="sectionCustomRules">Regras Personalizadas</h3>
+                        <p class="config-item-desc" data-i18n="rulesDesc">Expressões regulares aplicadas além dos padrões base.</p>
+                        <input type="text" id="custom-rule-name" class="select-field rule-field" maxlength="60" data-i18n-placeholder="ruleNamePlaceholder" />
+                        <input type="text" id="custom-rule-regex" class="select-field rule-field" maxlength="200" data-i18n-placeholder="ruleRegexPlaceholder" />
+                        <select id="custom-rule-category" class="select-field rule-field">
+                            <option value="DATA">DATA</option>
+                            <option value="NAME">NAME</option>
+                            <option value="PHONE">PHONE</option>
+                            <option value="EMAIL">EMAIL</option>
+                            <option value="ID">ID</option>
+                            <option value="ACCOUNT">ACCOUNT</option>
+                            <option value="LOCATION">LOCATION</option>
+                            <option value="COMPANY">COMPANY</option>
+                            <option value="HEALTH">HEALTH</option>
+                        </select>
+                        <div class="button-group" style="margin-top: 8px;">
+                            <button class="btn btn--secondary" id="btn-add-custom-rule" data-i18n="btnAddRule">Adicionar Regra</button>
+                        </div>
+                        <div id="custom-rules-list" class="data-map-list" style="max-height: 160px;"></div>
+                        <p class="config-item-desc" data-i18n="ruleTestDesc">Testar ao vivo:</p>
+                        <input type="text" id="custom-rule-test" class="select-field rule-field" data-i18n-placeholder="ruleTestPlaceholder" />
+                        <div id="custom-rule-test-result" class="data-map-value" style="word-break: break-all;"></div>
+                    </div>
+
+                    <div class="config-section">
                         <h3
                             class="config-section-title"
                             data-i18n="sectionIdentification"
