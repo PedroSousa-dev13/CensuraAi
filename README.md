@@ -25,9 +25,9 @@ Enquanto escreve, a extensão deteta dados sensíveis — informações pessoais
 |---|---|
 | ![Estado](docs/screenshots/ui-popup-estado.png) | ![Painel](docs/screenshots/ui-popup-painel.png) |
 
-| Proteção dentro da página |
-|---|
-| ![Agente na página](docs/screenshots/ui-agente-pagina.png) |
+| Como funciona | Proteção dentro da página |
+|---|---|
+| ![Ajuda](docs/screenshots/ui-popup-ajuda.png) | ![Agente na página](docs/screenshots/ui-agente-pagina.png) |
 
 ## Instalar
 

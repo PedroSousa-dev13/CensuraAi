@@ -42,7 +42,7 @@ function baseManifest() {
   return {
     manifest_version: 3,
     name: 'LexGuard - Protecao de Privacidade',
-    version: '2.0.0',
+    version: '3.0.0',
     description: 'Detecta e protege dados sensíveis antes de enviar para ChatGPT, Gemini, Claude, Copilot, Mistral, Perplexity e DeepSeek.',
     permissions: ['storage', 'activeTab', 'scripting', 'clipboardRead', 'clipboardWrite', 'contextMenus'],
     host_permissions: UNIVERSAL_HOSTS,
