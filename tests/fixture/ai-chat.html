@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <title>LexGuard QA — chat simulado</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #0b1020; color: #e5e7eb; }
+    h1 { font-size: 18px; }
+    textarea {
+      width: 100%; min-height: 200px; resize: vertical;
+      background: #111827; color: #f8fafc; border: 1px solid #374151; border-radius: 8px;
+      padding: 12px; font-size: 14px;
+    }
+    button { margin-top: 8px; padding: 8px 16px; border-radius: 8px; border: 1px solid #374151; background: #1f2937; color: #e5e7eb; cursor: pointer; }
+    #responses { margin-top: 24px; }
+    .msg { background: #111827; border: 1px solid #1f2937; border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <h1>LexGuard QA — simulação de chat (localhost)</h1>
+  <textarea id="chat-input" placeholder="Escreve a tua mensagem..."></textarea>
+  <button id="send-btn" data-testid="send-button" type="button">Enviar</button>
+  <div id="responses"></div>
+  <script>
+    // Simula uma resposta da IA devolvendo o texto do campo com marcadores intactos.
+    document.getElementById('send-btn').addEventListener('click', () => {
+      const value = document.getElementById('chat-input').value;
+      const div = document.createElement('div');
+      div.className = 'msg';
+      div.id = 'assistant-msg';
+      div.textContent = 'Resposta sobre ' + value;
+      document.getElementById('responses').appendChild(div);
+      document.getElementById('chat-input').value = '';
+    });
+  </script>
+</body>
+</html>
