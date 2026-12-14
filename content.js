@@ -6,8 +6,11 @@
 
   // LexGuardAdapters é injetado antes deste script (ver manifest.json)
   const adapters = window.LexGuardAdapters;
-  if (!adapters) {
-    console.warn('[LexGuard] adapters.js não encontrado — content script inativo.');
+  const sanitize = window.LexGuardSanitize;
+  const restore = window.LexGuardRestore;
+  const metrics = window.LexGuardMetrics;
+  if (!adapters || !sanitize || !restore || !metrics) {
+    console.warn('[LexGuard] módulos base não encontrados — content script inativo.');
     return;
   }
 
@@ -31,13 +34,6 @@
   const STORAGE_KEY = 'rawPrompt';
   let lastText = '';
   let checked = false;
-
-  /**
-   * Verifica se o texto já foi sanitizado (qualquer idioma: pt/en/es).
-   */
-  function isSanitized(text) {
-    return /\[[A-ZÁÉÍÓÚÃÕÂÊÔÀ_]+_\d+\]/.test(text);
-  }
 
   // Fallback universal: usado quando o seletor do adapter falha (SPA lenta, seletor obsoleto)
   // ou a plataforma não está nas 8 suportadas.
@@ -121,7 +117,7 @@
     const text = extractText(input).trim();
     if (text && text !== lastText) {
       // Ignorar texto já sanitizado com placeholders
-      if (isSanitized(text)) {
+      if (restore.isSanitized(text)) {
         console.log('[LexGuard] Ignorando texto já sanitizado.');
         return;
       }
@@ -141,10 +137,23 @@
   const SEND_BUTTON_SELECTOR = '[data-testid*="send" i], [aria-label*="send" i], [aria-label*="enviar" i], button[type="submit"]';
 
   // Opções vindas das Definições (mesma fonte do popup); groups null = todos os grupos.
-  let sanitizeOptions = { groups: null, threshold: 'low', customRules: [], lang: null, enabled: true };
+  let sanitizeOptions = { groups: null, threshold: 'low', customRules: [], lang: null, enabled: true, disabledSites: [] };
+
+  /**
+   * O agente só atua com a extensão ligada e fora da lista de sites desativados
+   * (o content script corre em <all_urls>: sem esta lista não há forma de o
+   * desligar num site específico).
+   */
+  function isActive() {
+    return sanitizeOptions.enabled && !sanitizeOptions.disabledSites.includes(hostname);
+  }
+
+  function sanitizeArgs() {
+    return { threshold: sanitizeOptions.threshold, customRules: sanitizeOptions.customRules };
+  }
 
   function loadSanitizeOptions() {
-    chrome.storage.local.get(['settings', 'customRules', 'extensionEnabled', 'uiLanguage'], (r) => {
+    chrome.storage.local.get(['settings', 'customRules', 'extensionEnabled', 'uiLanguage', 'disabledSites'], (r) => {
       if (r.settings) {
         sanitizeOptions.groups = {
           identification: r.settings.identification !== false,
@@ -160,17 +169,23 @@
       if (Array.isArray(r.customRules)) sanitizeOptions.customRules = r.customRules;
       if (typeof r.extensionEnabled === 'boolean') sanitizeOptions.enabled = r.extensionEnabled;
       if (r.uiLanguage) sanitizeOptions.lang = r.uiLanguage;
+      if (Array.isArray(r.disabledSites)) {
+        sanitizeOptions.disabledSites = r.disabledSites.filter((s) => typeof s === 'string');
+      }
     });
   }
 
   // Mantém as opções em sincronia se as Definições mudarem com a página aberta.
   chrome.storage.onChanged.addListener((changes) => {
     loadSanitizeOptions();
-    if (changes.extensionEnabled) {
-      const enabled = !!changes.extensionEnabled.newValue;
+    if (changes.extensionEnabled || changes.disabledSites) {
+      // Lê o valor novo do próprio change: loadSanitizeOptions é assíncrono.
+      const enabled = changes.extensionEnabled ? !!changes.extensionEnabled.newValue : sanitizeOptions.enabled;
+      const disabled = changes.disabledSites ? (changes.disabledSites.newValue || []) : sanitizeOptions.disabledSites;
+      const active = enabled && !disabled.includes(hostname);
       const ui = document.getElementById(UI_ID);
-      if (ui) ui.style.display = enabled ? '' : 'none';
-      if (enabled) scheduleScan();
+      if (ui) ui.style.display = active ? '' : 'none';
+      if (active) scheduleScan();
     }
     for (const key of Object.keys(changes)) {
       if (key.startsWith('lg:map:')) {
@@ -213,40 +228,6 @@
     });
   }
 
-  function placeholderParts(ph) {
-    const m = /^\[(.+)_(\d+)\]$/.exec(ph);
-    return m ? { category: m[1], index: Number(m[2]) } : null;
-  }
-
-  /**
-   * Renumera placeholders que colidem com a conversa: o motor conta por chamada,
-   * por isso dois envios na mesma conversa podem gerar o mesmo [NOME_1] com
-   * valores diferentes. Sem isto, o restauro devolveria o valor errado.
-   */
-  function avoidCollisions(text, map) {
-    const used = {};
-    for (const ph of Object.keys(conversationMap)) {
-      const parts = placeholderParts(ph);
-      if (!parts) continue;
-      (used[parts.category] = used[parts.category] || new Set()).add(parts.index);
-    }
-    const outMap = {};
-    let outText = text;
-    for (const [ph, value] of Object.entries(map)) {
-      if (conversationMap[ph] === value) { outMap[ph] = value; continue; }
-      const parts = placeholderParts(ph);
-      if (!parts) { outMap[ph] = value; continue; }
-      const set = used[parts.category] || (used[parts.category] = new Set());
-      let index = parts.index;
-      while (set.has(index) && index < parts.index + 1000) index++;
-      set.add(index);
-      const newPh = `[${parts.category}_${index}]`;
-      if (newPh !== ph) outText = outText.split(ph).join(newPh);
-      outMap[newPh] = value;
-    }
-    return { text: outText, map: outMap };
-  }
-
   /**
    * Sanitiza o campo antes do envio. Devolve o resultado ou null (nada a proteger).
    */
@@ -255,28 +236,46 @@
     // Sem guarda isSanitized aqui: o motor passa placeholders sem os alterar (comportamento
     // testado), e assim texto novo escrito depois de um envio já mascarado também é protegido.
     if (!text) return null;
-    const result = LexGuardSanitize.sanitize(text, sanitizeOptions.groups, sanitizeOptions.lang, {
-      threshold: sanitizeOptions.threshold,
-      customRules: sanitizeOptions.customRules,
-    });
+    const result = sanitize.sanitize(text, sanitizeOptions.groups, sanitizeOptions.lang, sanitizeArgs());
     if (!result.count) return null;
-    const adjusted = avoidCollisions(result.text, result.map);
+    const adjusted = restore.avoidCollisions(result.text, result.map, conversationMap);
     writeField(input, adjusted.text);
     storeMap(adjusted.map);
     Object.assign(conversationMap, adjusted.map);
     return { ...result, text: adjusted.text, map: adjusted.map };
   }
 
+  /**
+   * Regista metadados do envio no histórico local — nunca texto nem valores.
+   */
+  function recordSession(matches, masked) {
+    const entry = metrics.makeEntry(Date.now(), hostname, matches, masked);
+    chrome.storage.local.get([metrics.HISTORY_KEY], (res) => {
+      const history = metrics.appendEntry(res[metrics.HISTORY_KEY], entry);
+      chrome.storage.local.set({ [metrics.HISTORY_KEY]: history });
+    });
+  }
+
   function onBeforeSend() {
-    if (!sanitizeOptions.enabled) return;
     const input = findInput();
     if (!input) return;
+    const text = extractText(input).trim();
+    if (!text) return;
+    if (!isActive()) {
+      // Desligado (global ou neste site): quantifica a exposição sem tocar no campo.
+      const seen = sanitize.sanitize(text, sanitizeOptions.groups, sanitizeOptions.lang, sanitizeArgs());
+      recordSession(seen.matches, false);
+      return;
+    }
     const result = sanitizeBeforeSend(input);
     if (result) {
       protectedCount += result.count;
       const categories = [...new Set(result.matches.map(m => m.category))].join(', ');
       showProtected(protectedCount, categories);
+      recordSession(result.matches, true);
       console.log(`[LexGuard] ${result.count} dado(s) protegido(s) antes do envio — categorias: ${categories}`);
+    } else {
+      recordSession([], true);
     }
   }
 
@@ -295,25 +294,46 @@
   // Fallback de paste (2.8): se o site reverter a escrita no campo antes do envio,
   // o texto colado já entra sanitizado no caret.
   document.addEventListener('paste', (e) => {
-    if (!sanitizeOptions.enabled) return;
+    if (!isActive()) return;
     const input = findInput();
     if (!input) return;
     const target = e.target;
     if (!(target instanceof Element) || !(input === target || input.contains(target))) return;
     const text = e.clipboardData && e.clipboardData.getData('text/plain');
     if (!text) return;
-    const result = LexGuardSanitize.sanitize(text, sanitizeOptions.groups, sanitizeOptions.lang, {
-      threshold: sanitizeOptions.threshold,
-      customRules: sanitizeOptions.customRules,
-    });
+    const result = sanitize.sanitize(text, sanitizeOptions.groups, sanitizeOptions.lang, sanitizeArgs());
     if (!result.count) return;
     e.preventDefault();
-    const adjusted = avoidCollisions(result.text, result.map);
+    const adjusted = restore.avoidCollisions(result.text, result.map, conversationMap);
     insertAtCaret(adjusted.text);
     storeMap(adjusted.map);
     Object.assign(conversationMap, adjusted.map);
+    recordSession(result.matches, true);
     protectedCount += result.count;
     showProtected(protectedCount, [...new Set(result.matches.map(m => m.category))].join(', '));
+  });
+
+  // Menu de contexto/atalho "Sanitizar seleção" (3.5/3.6): sanitiza o texto
+  // selecionado na página e copia-o para a área de transferência.
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || msg.type !== 'SANITIZE_SELECTION') return;
+    if (!isActive()) { sendResponse({ ok: false, error: 'disabled' }); return; }
+    const selected = String(window.getSelection() || '');
+    if (!selected.trim()) { sendResponse({ ok: false, error: 'empty' }); return; }
+    const result = sanitize.sanitize(selected, sanitizeOptions.groups, sanitizeOptions.lang, sanitizeArgs());
+    if (!result.count) { sendResponse({ ok: true, count: 0 }); return; }
+    const adjusted = restore.avoidCollisions(result.text, result.map, conversationMap);
+    navigator.clipboard.writeText(adjusted.text)
+      .then(() => {
+        storeMap(adjusted.map);
+        Object.assign(conversationMap, adjusted.map);
+        recordSession(result.matches, true);
+        protectedCount += result.count;
+        showProtected(protectedCount, [...new Set(result.matches.map(m => m.category))].join(', '));
+        sendResponse({ ok: true, count: result.count });
+      })
+      .catch(() => sendResponse({ ok: false, error: 'clipboard' }));
+    return true; // resposta assíncrona (cópia para a clipboard)
   });
 
   /**
@@ -336,8 +356,6 @@
 
   const UI_ID = 'lexguard-inpage-ui';
   const PANEL_STYLE = 'background:#111827;color:#e5e7eb;border:1px solid #374151;border-radius:8px;padding:8px 12px;box-shadow:0 4px 12px rgba(0,0,0,.35);';
-  const PLACEHOLDER_TEST = /\[[A-ZÁÉÍÓÚÃÕÂÊÔÀ_]+_\d+\]/;
-  const MAP_TTL_MS = 30 * 60 * 1000; // espelha o TTL do background; mapas guardam PII
   let restoreVisible = false; // começa sempre oculto (armadilha: nunca revelar sem ação do utilizador)
   let protectedCount = 0;
   let conversationMap = {};
@@ -396,14 +414,8 @@
 
   function loadConversationMap() {
     chrome.storage.local.get(null, (all) => {
-      const now = Date.now();
-      const expired = [];
-      for (const key of Object.keys(all)) {
-        if (!key.startsWith('lg:map:')) continue;
-        const entry = all[key];
-        if (!entry || !entry.updated || now - entry.updated > MAP_TTL_MS) expired.push(key);
-        else if (key === currentMapKey()) conversationMap = entry.map || {};
-      }
+      const { map, expired } = restore.pruneConversationMaps(all, currentMapKey(), Date.now());
+      conversationMap = map || {};
       if (expired.length) chrome.storage.local.remove(expired);
       scheduleScan();
     });
@@ -414,12 +426,12 @@
    * resposta, preservando markdown/elementos; o original vive só no registry.
    */
   function wrapPlaceholders() {
-    if (!Object.keys(conversationMap).length) return;
+    if (!isActive() || !Object.keys(conversationMap).length) return;
     const input = findInput();
     const ui = document.getElementById(UI_ID);
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
-        if (!PLACEHOLDER_TEST.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
+        if (!restore.PLACEHOLDER_TEST.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
         if (input && input.contains(node)) return NodeFilter.FILTER_REJECT;
         if (ui && ui.contains(node)) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
@@ -430,7 +442,7 @@
     for (const node of nodes) {
       const text = node.nodeValue;
       const frag = document.createDocumentFragment();
-      const re = new RegExp(PLACEHOLDER_TEST.source, 'g');
+      const re = new RegExp(restore.PLACEHOLDER_TEST.source, 'g');
       let last = 0, m;
       while ((m = re.exec(text)) !== null) {
         const ph = m[0];

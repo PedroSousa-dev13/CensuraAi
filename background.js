@@ -14,7 +14,41 @@ const DATA_TTL_MS = 30 * 60 * 1000;
 // Verificar dados expirados ao iniciar
 chrome.runtime.onInstalled.addListener(async () => {
   await cleanupStorage();
+  ensureContextMenu();
   console.log('[LexGuard] Extensao instalada com sucesso.');
+});
+
+// ===== Menu de contexto e atalhos (Fase 3.5 / 3.6) =====
+// O motor de sanitização vive na página (content script); o background só
+// encaminha o pedido com a seleção do utilizador.
+const MENU_ID = 'sanitize-selection';
+
+function ensureContextMenu() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: MENU_ID,
+      title: 'Sanitizar seleção com LexGuard',
+      contexts: ['selection'],
+    });
+  });
+}
+
+function sendSanitizeSelection(tabId) {
+  if (tabId == null) return;
+  chrome.tabs.sendMessage(tabId, { type: 'SANITIZE_SELECTION' }, () => {
+    void chrome.runtime.lastError; // página sem content script (chrome://, etc.)
+  });
+}
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === MENU_ID && tab) sendSanitizeSelection(tab.id);
+});
+
+chrome.commands.onCommand.addListener((command) => {
+  if (command !== 'sanitize_selection') return;
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    if (tabs[0]) sendSanitizeSelection(tabs[0].id);
+  });
 });
 
 chrome.runtime.onStartup.addListener(async () => {
