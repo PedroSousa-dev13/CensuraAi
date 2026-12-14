@@ -156,15 +156,12 @@ body {
   color: var(--ink);
 }
 
-/* ---------- Status Panel ---------- */
+/* ---------- Status strip (R2: linha única, sem cartão) ---------- */
 .status-panel {
-  background: var(--panel-bg);
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  padding: 4px 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
 }
 
 .status-header {
@@ -222,6 +219,10 @@ body {
   font-weight: 500;
 }
 
+/* Separador Estado: número + botão dentro das linhas de configuração */
+.config-item .count-number { display: block; }
+.config-item .btn--secondary { width: auto; flex: 0 0 auto; }
+
 /* ---------- Power Toggle ---------- */
 .power-toggle {
   background: var(--paper-2);
@@ -258,19 +259,20 @@ body {
 /* ---------- Tab Navigation ---------- */
 .tab-nav {
   display: flex;
+  flex-wrap: wrap; /* 8 separadores em duas filas de 4 (R2) */
   background: transparent;
   border: none;
   border-bottom: 1px solid var(--rule);
   border-radius: 0;
   padding: 0;
   gap: 2px;
-  overflow-x: auto;
 }
 
 .tab-nav::-webkit-scrollbar { display: none; }
 
 .tab-btn {
-  flex: 1;
+  flex: 1 1 22%;
+  min-width: 88px;
   white-space: nowrap;
   padding: 8px 6px;
   font-size: 12px;

@@ -26,46 +26,11 @@
                     <h1 class="header-title">LexGuard</h1>
                 </div>
                 <div class="header-actions">
-                    <button class="icon-btn tab-btn" data-tab="map" title="Masked Data Map">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-                    </button>
-                    <button class="icon-btn tab-btn" data-tab="help" title="Como Funciona">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-                    </button>
-                    <button class="icon-btn tab-btn" data-tab="config" title="Definições">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-                    </button>
-                </div>
-            </header>
-
-            <!-- Status Panel -->
-            <div class="status-panel" id="status-panel">
-                <div class="status-header">
-                    <div class="status-badges">
-                        <div class="status-badge legal-mode">
-                            <span class="badge-icon">&#9878;</span>
-                            <span class="badge-text" data-i18n="legalMode"
-                                >LEGAL MODE</span
-                            >
-                        </div>
-                        <div
-                            class="status-badge active"
-                            id="status-badge-active"
-                        >
-                            <span class="badge-dot"></span>
-                            <span
-                                class="badge-text"
-                                id="masking-status-text"
-                                data-i18n="maskingOn"
-                                >ACTIVE</span
-                            >
-                        </div>
-                    </div>
-                    <button class="power-toggle" id="power-toggle">
+                    <button class="power-toggle" id="power-toggle" title="Ligar/Desligar">
                         <svg
                             class="power-icon-on"
-                            width="20"
-                            height="20"
+                            width="18"
+                            height="18"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
@@ -78,8 +43,8 @@
                         </svg>
                         <svg
                             class="power-icon-off"
-                            width="20"
-                            height="20"
+                            width="18"
+                            height="18"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
@@ -93,11 +58,20 @@
                         </svg>
                     </button>
                 </div>
-                <div class="status-count">
-                    <span class="count-number" id="status-count">0</span>
-                    <span class="count-label" data-i18n="itemsProtected"
-                        >itens protegidos</span
-                    >
+            </header>
+
+            <!-- Status strip -->
+            <div class="status-panel" id="status-panel">
+                <div class="status-header">
+                    <div class="status-badge active" id="status-badge-active">
+                        <span class="badge-dot"></span>
+                        <span
+                            class="badge-text"
+                            id="masking-status-text"
+                            data-i18n="maskingOn"
+                            >A proteger</span
+                        >
+                    </div>
                 </div>
             </div>
 
@@ -108,80 +82,73 @@
                     data-tab="enviar"
                     data-i18n="tabProtect"
                 >
-                    Proteger Prompt
+                    Estado
                 </button>
                 <button
                     class="tab-btn"
                     data-tab="receber"
                     data-i18n="tabTranslate"
                 >
-                    Traduzir Resposta
+                    Resposta
                 </button>
                 <button class="tab-btn" data-tab="manual" data-i18n="tabManual">
-                    Modo Manual
+                    Manual
                 </button>
                 <button class="tab-btn" data-tab="dashboard" data-i18n="tabDashboard">
-                    Dashboard
+                    Painel
                 </button>
-                <button class="tab-btn" data-tab="upload">Upload</button>
+                <button class="tab-btn" data-tab="upload" data-i18n="tabUpload">
+                    Ficheiro
+                </button>
+                <button class="tab-btn" data-tab="config" data-i18n="tabSettings">
+                    Ajustes
+                </button>
+                <button class="tab-btn" data-tab="map" data-i18n="tabMap">
+                    Mapa
+                </button>
+                <button class="tab-btn" data-tab="help" data-i18n="tabHelp">
+                    Ajuda
+                </button>
             </div>
 
             <!-- Tab Content -->
             <div class="tab-content-area" id="tab-content-area">
-                <!-- Tab: Enviar -->
+                <!-- Tab: Estado -->
                 <div class="tab-content tab-content--active" id="tab-enviar">
-                    <div class="text-area-group">
-                        <label
-                            class="text-area-label"
-                            data-i18n="sanitizedLabel"
-                            >Texto Sanitizado:</label
-                        >
-                        <div class="text-area-wrapper" id="sanitized-wrapper">
-                            <textarea
-                                id="sanitized-texto"
-                                class="text-area-field"
-                                readonly
-                                data-i18n-placeholder="sanitizedPlaceholder"
-                                placeholder="O texto sanitizado aparecer&aacute; aqui..."
-                            ></textarea>
-                            <span class="scanning-indicator">Scanning...</span>
+                    <div class="config-section">
+                        <h3 class="config-section-title" data-i18n="stateTitle">
+                            Estado
+                        </h3>
+                        <div class="config-item">
+                            <div class="config-item-info">
+                                <span class="config-item-label" id="state-site">&mdash;</span>
+                                <span
+                                    class="config-item-desc"
+                                    id="state-site-desc"
+                                ></span>
+                            </div>
+                        </div>
+                        <div class="config-item">
+                            <div class="config-item-info">
+                                <span class="count-number" id="status-count">0</span>
+                                <span
+                                    class="config-item-desc"
+                                    data-i18n="stateSessionDesc"
+                                    >dados protegidos nesta sess&atilde;o</span
+                                >
+                            </div>
+                            <button
+                                class="btn btn--secondary"
+                                id="btn-ver-mapa"
+                                data-i18n="btnSeeMap"
+                            >
+                                Ver Mapa
+                            </button>
                         </div>
                     </div>
-                    <div class="button-group">
-                        <button
-                            class="btn btn--primary"
-                            id="btn-copiar-enviar"
-                            disabled
-                        >
-                            <svg
-                                width="16"
-                                height="16"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            >
-                                <rect
-                                    x="9"
-                                    y="9"
-                                    width="13"
-                                    height="13"
-                                    rx="2"
-                                    ry="2"
-                                />
-                                <path
-                                    d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                                />
-                            </svg>
-                            <span data-i18n="btnCopySend"
-                                >Copiar para Clipboard</span
-                            >
-                        </button>
-                    </div>
-                    <p class="tab-hint" data-i18n="copyHint">
-                        Copie o texto sanitizado e cole manualmente no seu AI.
+                    <p class="tab-hint" data-i18n="stateHint">
+                        A extens&atilde;o trabalha sozinha &mdash; escreva
+                        normalmente no seu assistente de IA.
                     </p>
                 </div>
 

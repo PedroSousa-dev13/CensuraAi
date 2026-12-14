@@ -9,10 +9,11 @@
   const rawTextInput = document.getElementById("raw-texto-input");
   const btnPasteManual = document.getElementById("btn-paste-manual");
   const btnCopyManual = document.getElementById("btn-copy-manual");
-  const sanitizedTextarea = document.getElementById("sanitized-texto");
   const manualSanitizedOut = document.getElementById("manual-sanitized-out");
   const statusCountEl = document.getElementById("status-count");
-  const btnCopiarEnviar = document.getElementById("btn-copiar-enviar");
+  const stateSiteEl = document.getElementById("state-site");
+  const stateSiteDescEl = document.getElementById("state-site-desc");
+  const btnVerMapa = document.getElementById("btn-ver-mapa");
   const btnCapturar = document.getElementById("btn-capturar");
   const traduzidoTextarea = document.getElementById("traduzido-texto");
   const btnCopiarReceber = document.getElementById("btn-copiar-receber");
@@ -337,7 +338,6 @@
       const maskText = document.getElementById("masking-status-text");
       if (maskText) maskText.textContent = t.maskingOn || "ACTIVE";
       tabContentArea.classList.remove("disabled");
-      btnCopiarEnviar.disabled = !sanitizedTextarea.value;
     } else {
       powerToggle.classList.add("off");
       statusBadgeActive.classList.add("inactive");
@@ -360,8 +360,7 @@
     extensionEnabled = !extensionEnabled;
     chrome.storage.local.set({ extensionEnabled });
     updatePowerUI();
-    // Re-run init to reflect current state
-    initEnviar();
+    renderEstado();
   });
 
   // ===== i18n =====
@@ -544,111 +543,53 @@
     }, 500);
   }
 
-  // ===== Init =====
-  function initEnviar() {
-    chrome.storage.local.get(["rawPrompt", "translationMap"], (result) => {
-      const rawText = result.rawPrompt;
-      const existingMap = result.translationMap;
-
-      if (existingMap && Object.keys(existingMap).length > 0) {
-        currentMap = existingMap;
-      }
-
-      if (!rawText) {
-        const t = getTranslations(currentLang);
-        if (!currentMap || Object.keys(currentMap).length === 0) {
-          sanitizedTextarea.value = "";
-          sanitizedTextarea.placeholder = t.noRawText;
-          btnCopiarEnviar.disabled = true;
-          statusCountEl.textContent = "0";
-        }
-        return;
-      }
-
-      // If extension is disabled, show raw text without sanitization
-      const sanitizeResult = extensionEnabled
-        ? LexGuardSanitize.sanitize(rawText, getActiveGroups(), currentLang, getSanitizeOptions())
-        : { text: rawText, map: {}, count: 0 };
-      sanitizedTextarea.value = sanitizeResult.text;
-      statusCountEl.textContent = String(sanitizeResult.count);
-
-      if (sanitizeResult.count > 0) {
-        currentMap = sanitizeResult.map;
-        renderDataMap(sanitizeResult.map);
-        chrome.storage.local.set(
-          {
-            translationMap: sanitizeResult.map,
-            sanitizedText: sanitizeResult.text,
-          },
-          () => {
-            btnCopiarEnviar.disabled = !extensionEnabled;
-          },
-        );
-      } else {
-        // If count is 0, don't immediately clear currentMap if it already has data
-        // Only clear if the rawText itself is effectively empty
-        if (!rawText.trim()) {
-          currentMap = {};
-          renderDataMap({});
-          chrome.storage.local.set({ translationMap: {} });
-        } else if (existingMap && Object.keys(existingMap).length > 0) {
-          // Keep existing map if we find nothing new in a non-empty text (likely already sanitized)
-          currentMap = existingMap;
-          renderDataMap(existingMap);
-        } else {
-          // O prompt pode ter sido protegido pelo agente dentro da página (Fase 2):
-          // nesse caso o mapa vive em lg:map:<hostname>:<pathname> e o popup tem de
-          // o usar para o restauro em "Revelar Resposta".
-          loadActiveConversationMap();
-        }
-        btnCopiarEnviar.disabled = !extensionEnabled;
-      }
-    });
-  }
-
-  /**
-   * Reconciliação popup ↔ agente na página: lê o mapa da conversa ativa
-   * (lg:map:<hostname>:<pathname>) quando o popup não tem mapa próprio.
-   */
-  function loadActiveConversationMap() {
+  // ===== Estado (separador inicial) =====
+  // O popup deixou de ser a ferramenta de copiar/colar (Fase 2): mostra o que a
+  // extensão está a fazer no site ativo e reconcilia-se com o mapa do agente.
+  function renderEstado() {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      let key = null;
+      let host = null;
+      let mapKey = null;
       try {
         const url = new URL(tabs[0].url);
-        key = `lg:map:${url.hostname}:${url.pathname || "/"}`;
+        host = url.hostname;
+        mapKey = `lg:map:${url.hostname}:${url.pathname || "/"}`;
       } catch {
-        return; // página sem URL (chrome://, etc.)
+        // página sem URL (chrome://, etc.)
       }
-      chrome.storage.local.get([key], (res) => {
-        const entry = res[key];
-        if (entry && entry.map && Object.keys(entry.map).length > 0) {
+      const t = getTranslations(currentLang);
+      if (stateSiteEl) stateSiteEl.textContent = host || "—";
+      if (stateSiteDescEl) {
+        stateSiteDescEl.textContent = host
+          ? (disabledSites.includes(host) ? t.siteStateDisabled : t.siteStateActive)
+          : "";
+      }
+      if (!mapKey) {
+        statusCountEl.textContent = "0";
+        return;
+      }
+      // Reconciliação popup ↔ agente: o mapa da conversa ativa vive em
+      // lg:map:<hostname>:<pathname> (Fase 2) e alimenta o restauro em "Resposta".
+      chrome.storage.local.get([mapKey], (res) => {
+        const entry = res[mapKey];
+        const n = entry && entry.map ? Object.keys(entry.map).length : 0;
+        statusCountEl.textContent = String(n);
+        if (n > 0) {
           currentMap = entry.map;
           renderDataMap(currentMap);
           chrome.storage.local.set({ translationMap: currentMap });
-          btnCopiarEnviar.disabled = !extensionEnabled;
         }
       });
     });
   }
 
-  // ===== Copy Sanitized (Auto Tab) =====
-  btnCopiarEnviar.addEventListener("click", async () => {
-    const text = sanitizedTextarea.value;
-    if (!text) return;
-    try {
-      const hasData = currentMap && Object.keys(currentMap).length > 0;
-      const config = getActiveConfig();
-      const textToCopy = (hasData && config.includeInstructions) ? `${getInstruction()}\n\n${text}` : text;
-      
-      await navigator.clipboard.writeText(textToCopy);
-      const t = getTranslations(currentLang);
-      showToast(t.copiedText);
-    } catch (err) {
-      console.error("Failed to copy:", err);
-    }
-  });
+  if (btnVerMapa) {
+    btnVerMapa.addEventListener("click", () => {
+      document.querySelector('button[data-tab="map"]').click();
+    });
+  }
 
-  // ===== Copy Manual =====
+  // ===== Copy Manual ===== 
   if (btnCopyManual) {
     btnCopyManual.addEventListener("click", async () => {
       const text = manualSanitizedOut.value;
@@ -805,7 +746,7 @@
     saveSettings();
     const includeInstructionsVal = toggleInstructions ? toggleInstructions.checked : true;
     chrome.storage.local.set({ includeInstructions: includeInstructionsVal }, () => {
-      initEnviar();
+      renderEstado();
       if (rawTextInput && rawTextInput.value) processManualSanitize(rawTextInput.value);
     });
   }
@@ -824,7 +765,7 @@
   function persistCustomRules() {
     renderCustomRules();
     chrome.storage.local.set({ customRules }, () => {
-      initEnviar();
+      renderEstado();
       if (rawTextInput && rawTextInput.value) processManualSanitize(rawTextInput.value);
     });
   }
@@ -909,11 +850,9 @@
   btnClearData.addEventListener("click", () => {
     currentMap = {};
     chrome.storage.local.clear(() => {
-      sanitizedTextarea.value = "";
       traduzidoTextarea.value = "";
       statusCountEl.textContent = "0";
       renderDataMap({});
-      btnCopiarEnviar.disabled = true;
       btnCopiarReceber.disabled = true;
     });
   });
@@ -981,7 +920,7 @@
         renderSites();
         detectCurrentSite();
         renderDashboard();
-        initEnviar();
+        renderEstado();
       },
     );
   }

@@ -21,9 +21,9 @@ Enquanto escreve, a extensão deteta dados sensíveis — informações pessoais
 
 ## Imagens
 
-| Popup | Painel |
+| Estado | Painel |
 |---|---|
-| ![Popup](docs/screenshots/ui-popup-enviar.png) | ![Dashboard](docs/screenshots/ui-popup-dashboard.png) |
+| ![Estado](docs/screenshots/ui-popup-estado.png) | ![Painel](docs/screenshots/ui-popup-painel.png) |
 
 | Proteção dentro da página |
 |---|
