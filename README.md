@@ -1,68 +1,41 @@
-# <img src="icons/icon48.png" width="32" height="32" align="center"> LexGuard-AI (v2.0.0)
+# LexGuard-AI
 
-**LexGuard-AI** é uma extensão de browser ultra-premium desenhada para proteger a sua privacidade ao interagir com Inteligência Artificial. Deteta e mascara automaticamente dados sensíveis (PII, financeiros, jurídicos e saúde) antes de chegarem aos servidores da OpenAI, Google ou Anthropic.
+Extensão para o browser que **protege a sua privacidade quando conversa com serviços de IA** (ChatGPT, Gemini, Claude, Copilot, Mistral, Perplexity, DeepSeek e qualquer outro site).
 
-**100% Local-First** — Nenhum dado sai do seu browser sem estar sanitizado. Privacidade real, sem compromissos.
+Enquanto escreve, a extensão deteta dados sensíveis — informações pessoais, moradas, documentos, dados bancários, números de processo, chaves de acesso, informações de saúde — e **substitui-os por marcadores** (ex.: `[NOME_1]`, `[EMAIL_1]`) antes de o texto sair do seu computador. Quando a IA responde, basta um clique para ver os dados originais outra vez. **Tudo acontece dentro do seu browser: nada é enviado para qualquer servidor.**
 
----
+## O que faz
 
-## ✨ O que há de novo na v2.0?
+- **Protege sozinho** — detecta e mascara os dados enquanto escreve, sem ter de copiar e colar.
+- **Mantém o contexto** — em vez de esconder tudo atrás de marcadores iguais, usa marcadores por categoria, para a IA continuar a entender a frase.
+- **Devolve os dados originais** — a resposta da IA aparece protegida; um botão revela os dados reais, e só quando quiser.
+- **Funciona em qualquer site**, não apenas nas plataformas de IA conhecidas.
+- **Mostra o que está a fazer** — um painel com o número de dados protegidos, por dia e por categoria.
+- **100% local** — não há contas, servidores, nem recolha de dados.
 
-O LexGuard-AI evoluiu de um simples bloqueador para um motor de privacidade inteligente e global:
+## Como se usa
 
-### 1. Placeholders Inteligentes por Categoria
-Esqueça o genérico `[DADO_1]`. Agora o LexGuard utiliza categorias semânticas como `[NOME_1]`, `[TELEFONE_1]`, `[EMAIL_1]` ou `[ID_1]`.
-*   **Vantagem**: A IA preserva o contexto da frase, resultando em respostas muito mais precisas e gramaticalmente corretas.
+1. Escreva normalmente no seu assistente de IA.
+2. A extensão mascara os dados sensíveis antes do envio — o site recebe apenas os marcadores.
+3. Na resposta, clique em "Revelar dados" se quiser ver os valores originais.
 
-### 2. Suporte Global Expandido
-O motor de deteção foi recalibrado para cobrir padrões internacionais:
-*   **Portugal/Brasil**: NIF, CC, Telemóvel, CPF, CNPJ.
-*   **USA/UK**: SSN, ITIN, NHS Number, NINo, Postcodes.
-*   **Espanha/LatAm**: DNI/NIE, CIF, RFC, CURP, RUT, RUC.
+## Imagens
 
-### 3. Injeção de Instruções para IA
-A extensão injeta automaticamente um cabeçalho técnico no clipboard que ensina a IA a respeitar e manter os placeholders na resposta.
-*   *Configurável*: Pode ativar ou desativar esta opção nas Definições.
-
-### 4. Experiência Ultra-Premium
-*   **Toast Notifications**: Feedback visual elegante para cada ação.
-*   **Scanning Animation**: Efeito visual de "leitura" durante a detecção.
-*   **Glassmorphism UI**: Interface moderna, escura e fluida.
-
----
-
-## 🛠 Funcionalidades Principais
-
-*   🛡️ **Proteção Automática**: Monitoriza os campos de input do ChatGPT, Gemini, Claude e mais.
-*   📂 **Sanitização de Ficheiros**: Upload de ficheiros `.txt` com limpeza instantânea e download seguro.
-*   🔄 **Revelar Resposta**: Captura a resposta da IA e restaura os dados originais localmente com um clique.
-*   ⚙️ **Configuração Granular**: Escolha exatamente o que quer proteger (Financeiro, Jurídico, Tech, Saúde).
-
----
-
-## 🔍 Cobertura de Dados
-
-| Categoria | Exemplos Detetados |
+| Popup | Painel |
 |---|---|
-| **Identificação (PII)** | Nomes, Emails, Telefones (+351, +1, +44, etc), Moradas, Passaportes, Matrículas |
-| **Financeiro** | IBAN, SWIFT, Cartões de Crédito, Valores Monetários |
-| **Jurídico/ID** | NIF, CC, CPF, SSN (USA), DNI (ES), Números de Processo |
-| **Tech & Corp** | Chaves API (OpenAI, AWS, Stripe), JWT, Passwords, Projetos |
-| **Saúde** | Diagnósticos, Medicamentos, Dados biométricos |
+| ![Popup](docs/screenshots/ui-popup-enviar.png) | ![Dashboard](docs/screenshots/ui-popup-dashboard.png) |
 
----
+| Proteção dentro da página |
+|---|
+| ![Agente na página](docs/screenshots/ui-agente-pagina.png) |
 
-## 🚀 Instalação Técnica
+## Instalar
 
-### Chrome / Edge / Brave
-1. Abra `chrome://extensions/` e ative o **Modo de Programador**.
-2. Clique em **Carregar expandida** e selecione a pasta raiz do projeto.
+1. Abra `chrome://extensions` e ative o **Modo de programador**.
+2. Clique em **Carregar expandida** e escolha a pasta do projeto.
 
-### Firefox
-1. Abra `about:debugging#/runtime/this-firefox`.
-2. Clique em **Carregar Extensão Temporária** e selecione o `manifest.json`.
+No Firefox: `about:debugging#/runtime/this-firefox` → **Carregar Extensão Temporária**.
 
----
+## Licença
 
-## 📄 Licença
-MIT - (2026)
+MIT
