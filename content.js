@@ -103,7 +103,7 @@
       restoreRegistry.clear();
       restoreVisible = false;
       const tg = document.getElementById('lexguard-toggle');
-      if (tg) { tg.style.display = 'none'; tg.textContent = t('inPageReveal'); }
+      if (tg) { tg.style.display = 'none'; setToggleLabel(tg, false); }
       loadConversationMap();
     }
     const input = findInput();
@@ -355,12 +355,30 @@
   // ===== UI na página (2.4) e restauro da resposta (2.6 / 2.7) =====
 
   const UI_ID = 'lexguard-inpage-ui';
-  const PANEL_STYLE = 'background:#111827;color:#e5e7eb;border:1px solid #374151;border-radius:8px;padding:8px 12px;box-shadow:0 4px 12px rgba(0,0,0,.35);';
+  // Chip "papel" (Fase 5 R4): legível em páginas claras e escuras.
+  const PANEL_STYLE = 'background:#fbf8f0;color:#201d17;border:1px solid #cfc6ae;border-radius:6px;padding:6px 10px;box-shadow:0 1px 2px rgba(32,29,23,.12);font:12px/1.4 system-ui,sans-serif;';
+  const EYE_ON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  const INPAGE_CSS_ID = 'lexguard-inpage-style';
   let restoreVisible = false; // começa sempre oculto (armadilha: nunca revelar sem ação do utilizador)
   let protectedCount = 0;
   let conversationMap = {};
   let currentPath = location.pathname;
   const restoreRegistry = new Map(); // span -> { placeholder, original }; originais só em memória
+
+  function ensureInpageStyle() {
+    if (document.getElementById(INPAGE_CSS_ID)) return;
+    const style = document.createElement('style');
+    style.id = INPAGE_CSS_ID;
+    style.textContent =
+      '@keyframes lg-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}' +
+      '@media (prefers-reduced-motion:reduce){[id^="lexguard-"]{animation:none!important;transition:none!important}}';
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function setToggleLabel(toggle, visible) {
+    toggle.innerHTML = `${visible ? EYE_OFF : EYE_ON}<span>${t(visible ? 'inPageHide' : 'inPageReveal')}</span>`;
+  }
 
   function t(key, vars) {
     const dict = (typeof getTranslations === 'function') ? getTranslations(sanitizeOptions.lang || 'pt') : {};
@@ -372,23 +390,24 @@
   function ensureUI() {
     let ui = document.getElementById(UI_ID);
     if (ui) return ui;
+    ensureInpageStyle();
     ui = document.createElement('div');
     ui.id = UI_ID;
-    ui.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483647;display:flex;flex-direction:column;align-items:flex-end;gap:8px;font:13px/1.4 system-ui,sans-serif;';
+    ui.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483647;display:flex;flex-direction:column;align-items:flex-end;gap:8px;';
     const badge = document.createElement('div');
     badge.id = 'lexguard-badge';
     badge.style.cssText = `display:none;${PANEL_STYLE}`;
     const toggle = document.createElement('button');
     toggle.id = 'lexguard-toggle';
     toggle.type = 'button';
-    toggle.style.cssText = `display:none;${PANEL_STYLE}font-size:13px;cursor:pointer;`;
-    toggle.textContent = t('inPageReveal');
+    toggle.style.cssText = `display:none;${PANEL_STYLE}cursor:pointer;font-family:inherit;`;
+    setToggleLabel(toggle, false);
     toggle.addEventListener('click', () => {
       restoreVisible = !restoreVisible;
       for (const [span, rec] of restoreRegistry) {
         span.textContent = restoreVisible ? rec.original : rec.placeholder;
       }
-      toggle.textContent = t(restoreVisible ? 'inPageHide' : 'inPageReveal');
+      setToggleLabel(toggle, restoreVisible);
     });
     ui.append(badge, toggle);
     (document.documentElement || document.body).appendChild(ui);
@@ -398,11 +417,11 @@
   function showProtected(count, categories) {
     const ui = ensureUI();
     const badge = ui.querySelector('#lexguard-badge');
-    badge.textContent = t('inPageBadge', { n: count });
+    badge.innerHTML = `<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#1e5b47;margin-right:7px;vertical-align:1px"></span><span>${t('inPageBadge', { n: count })}</span>`;
     badge.title = categories;
     badge.style.display = 'block';
     const toast = document.createElement('div');
-    toast.style.cssText = PANEL_STYLE;
+    toast.style.cssText = `${PANEL_STYLE}animation:lg-in 140ms ease-out;`;
     toast.textContent = t('inPageToast', { n: count });
     ui.appendChild(toast);
     setTimeout(() => toast.remove(), 4000);
