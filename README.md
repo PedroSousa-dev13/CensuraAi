@@ -1,4 +1,4 @@
-# LexGuard-AI
+# CensuraAi
 
 Extensão para o browser que **protege a sua privacidade quando conversa com serviços de IA** (ChatGPT, Gemini, Claude, Copilot, Mistral, Perplexity, DeepSeek e qualquer outro site).
 
