@@ -953,6 +953,12 @@
     dropZone.addEventListener("click", () => {
       if (fileInput) fileInput.click();
     });
+    dropZone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        if (fileInput) fileInput.click();
+      }
+    });
   }
 
   if (fileInput) {

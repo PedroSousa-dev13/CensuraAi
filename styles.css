@@ -523,6 +523,11 @@ body {
 .toggle-switch input:checked + .toggle-slider::after {
   transform: translateX(16px);
 }
+/* o input está escondido: o anel de foco viaja no slider visível */
+.toggle-switch input:focus-visible + .toggle-slider {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 /* ---------- Data Map ---------- */
 .data-map-list {
@@ -632,6 +637,10 @@ body {
 }
 .drop-zone p { color: var(--ink-3); font-size: 12px; line-height: 1.6; }
 .drop-zone input { display: none; }
+.drop-zone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 /* ---------- Legend Container ---------- */
 .legend-container {
