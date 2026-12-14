@@ -725,18 +725,19 @@
                 <!-- Upload Tab Content -->
                 <div class="tab-content" id="tab-upload">
                     <div id="drop-zone" class="drop-zone">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 8px; color: var(--text-muted);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                        <p>Arraste ficheiro .txt, .json ou .csv<br>ou clique para selecionar</p>
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 8px; color: var(--ink-3);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        <p data-i18n="uploadDrop">Arraste um ficheiro .txt, .json ou .csv<br>ou clique para escolher</p>
                         <input type="file" id="file-input" accept=".txt,.json,.csv" />
                     </div>
                     
                     <div class="text-area-group">
-                        <label class="text-area-label">Texto Sanitizado:</label>
+                        <label class="text-area-label" data-i18n="sanitizedLabel">Texto Sanitizado:</label>
                         <div class="text-area-wrapper" id="upload-sanitized-wrapper">
                             <textarea
                                 id="upload-sanitized-out"
                                 class="text-area-field text-area-field--input"
                                 readonly
+                                data-i18n-placeholder="sanitizedPlaceholder"
                                 placeholder="O texto sanitizado aparecer&aacute; aqui..."
                             ></textarea>
                             <span class="scanning-indicator">Scanning...</span>
@@ -748,11 +749,11 @@
                     <div class="button-group" style="display: flex; gap: 8px;">
                         <button class="btn btn--primary" id="btn-copy-upload" disabled>
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                            <span>Copiar</span>
+                            <span data-i18n="uploadCopy">Copiar</span>
                         </button>
                         <button class="btn btn--secondary" id="btn-download-upload" disabled>
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                            <span>Download .txt</span>
+                            <span data-i18n="uploadDownload">Descarregar .txt</span>
                         </button>
                     </div>
                 </div>
