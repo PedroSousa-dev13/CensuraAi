@@ -45,11 +45,278 @@
   let includeInstructions = true;
   let detectionThreshold = "low";
   let customRules = [];
+  let disabledSites = [];
+  let currentHost = null;
+
+  // ===== Dashboard (Fase 3) =====
+  const scoreNumEl = document.getElementById("dashboard-score-num");
+  const scoreBandEl = document.getElementById("dashboard-score-band");
+  const scoreRingEl = document.getElementById("dashboard-score-ring");
+  const statSendsEl = document.getElementById("stat-sends");
+  const statItemsEl = document.getElementById("stat-items");
+  const statExposedEl = document.getElementById("stat-exposed");
+  const sparkEl = document.getElementById("dashboard-spark");
+  const categoriesEl = document.getElementById("dashboard-categories");
+  const platformsEl = document.getElementById("dashboard-platforms");
+  const recentEl = document.getElementById("dashboard-recent");
+  const btnExport = document.getElementById("btn-export");
+  const btnImport = document.getElementById("btn-import");
+  const importFileInput = document.getElementById("import-file");
+
+  // Etiquetas das categorias (grupos configuráveis) reutilizadas das Definições.
+  const GROUP_LABELS = {
+    identification: "identificationLabel",
+    financial: "financialLabel",
+    legal: "legalLabel",
+    corporate: "corporateLabel",
+    health: "healthLabel",
+  };
+
+  function renderSparkline(days) {
+    if (!sparkEl) return;
+    const w = 320;
+    const h = 48;
+    const max = Math.max(1, ...days.map((d) => d.items));
+    const pts = days.map((d, i) => {
+      const x = days.length > 1 ? (i / (days.length - 1)) * w : w / 2;
+      const y = h - 3 - (d.items / max) * (h - 8);
+      return [x.toFixed(1), y.toFixed(1)];
+    });
+    const line = pts.map((p) => p.join(",")).join(" ");
+    const area = `${pts[0][0]},${h} ${line} ${pts[pts.length - 1][0]},${h}`;
+    // Só números entram no SVG: nenhum dado do utilizador é serializado aqui.
+    sparkEl.innerHTML =
+      `<svg viewBox="0 0 ${w} ${h}" role="img" aria-hidden="true">` +
+      `<polygon points="${area}" fill="rgba(16,185,129,0.12)" />` +
+      `<polyline points="${line}" fill="none" stroke="var(--accent-success)" stroke-width="2" stroke-linejoin="round" /></svg>`;
+  }
+
+  function renderBars(el, entries, formatter) {
+    if (!el) return;
+    el.replaceChildren();
+    if (!entries.length) return;
+    const max = Math.max(...entries.map((e) => e.count));
+    for (const entry of entries) {
+      const row = document.createElement("div");
+      row.className = "dash-bar-row";
+      const label = document.createElement("span");
+      label.textContent = formatter(entry.key);
+      const track = document.createElement("div");
+      track.className = "dash-bar-track";
+      const fill = document.createElement("div");
+      fill.className = "dash-bar-fill";
+      fill.style.width = `${Math.round((entry.count / max) * 100)}%`;
+      track.appendChild(fill);
+      const count = document.createElement("span");
+      count.className = "dash-bar-count";
+      count.textContent = String(entry.count);
+      row.append(label, track, count);
+      el.appendChild(row);
+    }
+  }
+
+  function renderDashboard() {
+    chrome.storage.local.get([LexGuardMetrics.HISTORY_KEY], (result) => {
+      const history = result[LexGuardMetrics.HISTORY_KEY] || [];
+      const agg = LexGuardMetrics.aggregate(history);
+      const t = getTranslations(currentLang);
+      const getPlatformName = (host) => (window.LexGuardAdapters ? window.LexGuardAdapters.getPlatformName(host) : "");
+      const score = LexGuardMetrics.privacyScore(agg);
+
+      if (scoreNumEl) scoreNumEl.textContent = score == null ? "—" : String(score);
+      if (scoreRingEl) scoreRingEl.style.setProperty("--score", String(score == null ? 0 : score));
+      if (scoreBandEl) {
+        const band = score == null ? t.dashboardScoreNone
+          : score >= 90 ? t.dashboardScoreGood
+          : score >= 70 ? t.dashboardScoreFair
+          : score >= 40 ? t.dashboardScoreWeak
+          : t.dashboardScoreBad;
+        scoreBandEl.textContent = band;
+        scoreBandEl.className = "score-band";
+        if (score != null) scoreBandEl.classList.add(score >= 90 ? "score-band--good" : score >= 70 ? "score-band--fair" : "score-band--bad");
+      }
+      if (statSendsEl) statSendsEl.textContent = String(agg.sends);
+      if (statItemsEl) statItemsEl.textContent = String(agg.items);
+      if (statExposedEl) statExposedEl.textContent = String(agg.exposedItems);
+
+      renderSparkline(agg.days);
+
+      renderBars(categoriesEl, Object.entries(agg.groups).map(([key, count]) => ({ key, count })), (key) => {
+        const label = t[GROUP_LABELS[key]];
+        return label || key;
+      });
+
+      renderBars(platformsEl, Object.entries(agg.hosts).map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count), (key) => {
+        const name = getPlatformName(key);
+        return name && name !== "AI Platform" ? name : key;
+      });
+
+      if (recentEl) {
+        recentEl.replaceChildren();
+        const recent = history.filter((e) => e && Number.isFinite(e.ts)).slice(-8).reverse();
+        if (!recent.length) {
+          const p = document.createElement("p");
+          p.className = "data-map-empty";
+          p.textContent = t.dashboardEmpty;
+          recentEl.appendChild(p);
+        } else {
+          for (const entry of recent) {
+            const item = document.createElement("div");
+            item.className = "data-map-item";
+            const when = document.createElement("span");
+            when.className = "data-map-key";
+            when.textContent = new Date(entry.ts).toLocaleString(currentLang);
+            const what = document.createElement("span");
+            what.className = "data-map-value";
+            what.textContent = `${getPlatformName(entry.host) || entry.host} · ${entry.count} ${entry.masked ? t.dashboardProtected : t.dashboardExposedRow}`;
+            item.append(when, what);
+            recentEl.appendChild(item);
+          }
+        }
+      }
+    });
+  }
+
+  // O histórico muda enquanto o popup está aberto (envios na página ativa).
+  chrome.storage.onChanged.addListener((changes) => {
+    if (changes[LexGuardMetrics.HISTORY_KEY] || changes.disabledSites) renderDashboard();
+  });
+
+  // ===== Export / Import (3.4) =====
+  if (btnExport) {
+    btnExport.addEventListener("click", () => {
+      chrome.storage.local.get(["settings", "customRules", LexGuardMetrics.HISTORY_KEY], (result) => {
+        const backup = LexGuardMetrics.buildBackup({
+          settings: result.settings,
+          customRules: result.customRules,
+          history: result[LexGuardMetrics.HISTORY_KEY],
+        });
+        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "lexguard-backup.json";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(getTranslations(currentLang).exportDone);
+      });
+    });
+  }
+
+  const IMPORT_ERROR_KEYS = {
+    notObject: "importInvalidFile", notBackup: "importNotBackup",
+    invalidHistory: "importInvalidHistory", invalidRules: "importInvalidRules",
+    invalidSettings: "importInvalidSettings",
+  };
+
+  if (btnImport) btnImport.addEventListener("click", () => importFileInput && importFileInput.click());
+
+  if (importFileInput) {
+    importFileInput.addEventListener("change", () => {
+      const file = importFileInput.files && importFileInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        let parsed;
+        try {
+          parsed = JSON.parse(String(reader.result));
+        } catch {
+          showToast(getTranslations(currentLang).importInvalidFile);
+          return;
+        }
+        const check = LexGuardMetrics.validateBackup(parsed);
+        if (!check.ok) {
+          showToast(getTranslations(currentLang)[IMPORT_ERROR_KEYS[check.error]] || getTranslations(currentLang).importInvalidFile);
+          return;
+        }
+        const data = check.data;
+        const toSet = { customRules: data.customRules, [LexGuardMetrics.HISTORY_KEY]: data.history };
+        if (data.settings) toSet.settings = data.settings;
+        chrome.storage.local.set(toSet, () => {
+          loadSettings();
+          renderDashboard();
+          showToast(getTranslations(currentLang).importDone);
+        });
+      };
+      reader.readAsText(file);
+      importFileInput.value = "";
+    });
+  }
+
+  // ===== Sites desativados (modo universal) =====
+  const currentSiteHostEl = document.getElementById("current-site-host");
+  const currentSiteStateEl = document.getElementById("current-site-state");
+  const btnToggleSite = document.getElementById("btn-toggle-site");
+  const disabledSitesList = document.getElementById("disabled-sites-list");
+
+  function renderSites() {
+    const t = getTranslations(currentLang);
+    const disabled = disabledSites.includes(currentHost);
+    if (currentSiteHostEl) currentSiteHostEl.textContent = currentHost || "—";
+    if (currentSiteStateEl) {
+      currentSiteStateEl.textContent = currentHost
+        ? (disabled ? t.siteStateDisabled : t.siteStateActive)
+        : "";
+    }
+    if (btnToggleSite) {
+      btnToggleSite.textContent = disabled ? t.btnEnableSite : t.btnDisableSite;
+      btnToggleSite.disabled = !currentHost;
+    }
+    if (!disabledSitesList) return;
+    disabledSitesList.replaceChildren();
+    if (!disabledSites.length) {
+      const p = document.createElement("p");
+      p.className = "data-map-empty";
+      p.textContent = t.sitesEmpty;
+      disabledSitesList.appendChild(p);
+      return;
+    }
+    for (const host of disabledSites) {
+      const item = document.createElement("div");
+      item.className = "data-map-item";
+      const name = document.createElement("span");
+      name.className = "data-map-key";
+      name.textContent = host;
+      const remove = document.createElement("button");
+      remove.className = "btn btn--danger rule-remove";
+      remove.textContent = "×";
+      remove.title = t.btnRemoveSite;
+      remove.addEventListener("click", () => {
+        disabledSites = disabledSites.filter((h) => h !== host);
+        chrome.storage.local.set({ disabledSites }, () => { renderSites(); renderDashboard(); });
+      });
+      item.append(name, remove);
+      disabledSitesList.appendChild(item);
+    }
+  }
+
+  function detectCurrentSite() {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      try {
+        currentHost = tabs[0] && tabs[0].url ? new URL(tabs[0].url).hostname : null;
+      } catch {
+        currentHost = null;
+      }
+      renderSites();
+    });
+  }
+
+  if (btnToggleSite) {
+    btnToggleSite.addEventListener("click", () => {
+      if (!currentHost) return;
+      disabledSites = disabledSites.includes(currentHost)
+        ? disabledSites.filter((h) => h !== currentHost)
+        : [...disabledSites, currentHost];
+      chrome.storage.local.set({ disabledSites }, () => { renderSites(); renderDashboard(); });
+    });
+  }
 
   // ===== Tab Navigation =====
   tabBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (!extensionEnabled && !["config", "help", "map"].includes(btn.dataset.tab)) return;
+      if (!extensionEnabled && !["config", "help", "map", "dashboard"].includes(btn.dataset.tab)) return;
       tabBtns.forEach((b) => b.classList.remove("tab-btn--active"));
       tabContents.forEach((c) => c.classList.remove("tab-content--active"));
       btn.classList.add("tab-btn--active");
@@ -78,9 +345,9 @@
       const maskText = document.getElementById("masking-status-text");
       if (maskText) maskText.textContent = t.maskingOff || "OFF";
       tabContentArea.classList.add("disabled");
-      // Dim tabs except config and help
+      // Dim tabs except config, help and dashboard
       tabBtns.forEach((btn) => {
-        if (!["config", "help", "map"].includes(btn.dataset.tab)) {
+        if (!["config", "help", "map", "dashboard"].includes(btn.dataset.tab)) {
           btn.style.opacity = "0.35";
         } else {
           btn.style.opacity = "";
@@ -328,9 +595,39 @@
           // Keep existing map if we find nothing new in a non-empty text (likely already sanitized)
           currentMap = existingMap;
           renderDataMap(existingMap);
+        } else {
+          // O prompt pode ter sido protegido pelo agente dentro da página (Fase 2):
+          // nesse caso o mapa vive em lg:map:<hostname>:<pathname> e o popup tem de
+          // o usar para o restauro em "Revelar Resposta".
+          loadActiveConversationMap();
         }
         btnCopiarEnviar.disabled = !extensionEnabled;
       }
+    });
+  }
+
+  /**
+   * Reconciliação popup ↔ agente na página: lê o mapa da conversa ativa
+   * (lg:map:<hostname>:<pathname>) quando o popup não tem mapa próprio.
+   */
+  function loadActiveConversationMap() {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      let key = null;
+      try {
+        const url = new URL(tabs[0].url);
+        key = `lg:map:${url.hostname}:${url.pathname || "/"}`;
+      } catch {
+        return; // página sem URL (chrome://, etc.)
+      }
+      chrome.storage.local.get([key], (res) => {
+        const entry = res[key];
+        if (entry && entry.map && Object.keys(entry.map).length > 0) {
+          currentMap = entry.map;
+          renderDataMap(currentMap);
+          chrome.storage.local.set({ translationMap: currentMap });
+          btnCopiarEnviar.disabled = !extensionEnabled;
+        }
+      });
     });
   }
 
@@ -657,8 +954,9 @@
   // ===== Load Settings =====
   function loadSettings() {
     chrome.storage.local.get(
-      ["settings", "uiLanguage", "extensionEnabled", "includeInstructions", "customRules"],
+      ["settings", "uiLanguage", "extensionEnabled", "includeInstructions", "customRules", "disabledSites"],
       (result) => {
+        if (Array.isArray(result.disabledSites)) disabledSites = result.disabledSites.filter((s) => typeof s === "string");
         if (result.settings) {
           if (toggleIdentification) toggleIdentification.checked = !!result.settings.identification;
           if (toggleFinancial) toggleFinancial.checked = !!result.settings.financial;
@@ -680,6 +978,9 @@
 
         applyI18n();
         updatePowerUI();
+        renderSites();
+        detectCurrentSite();
+        renderDashboard();
         initEnviar();
       },
     );

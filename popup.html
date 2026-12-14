@@ -120,6 +120,9 @@
                 <button class="tab-btn" data-tab="manual" data-i18n="tabManual">
                     Modo Manual
                 </button>
+                <button class="tab-btn" data-tab="dashboard" data-i18n="tabDashboard">
+                    Dashboard
+                </button>
                 <button class="tab-btn" data-tab="upload">Upload</button>
             </div>
 
@@ -643,6 +646,23 @@
                             </label>
                         </div>
                     </div>
+
+                    <div class="config-section">
+                        <h3 class="config-section-title" data-i18n="sectionSites">Sites</h3>
+                        <p class="config-item-desc" data-i18n="sitesDesc">
+                            A extens&atilde;o corre em todos os sites (modo
+                            universal). Desative nos sites onde n&atilde;o a
+                            quer a usar.
+                        </p>
+                        <div class="config-item">
+                            <div class="config-item-info">
+                                <span class="config-item-label" id="current-site-host">&mdash;</span>
+                                <span class="config-item-desc" id="current-site-state"></span>
+                            </div>
+                            <button class="btn btn--secondary" id="btn-toggle-site"></button>
+                        </div>
+                        <div id="disabled-sites-list" class="data-map-list" style="max-height: 110px"></div>
+                    </div>
                 </div>
                 <!-- Tab: Map -->
                 <div class="tab-content" id="tab-map">
@@ -661,6 +681,78 @@
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
                             <span data-i18n="btnClearData">Limpar Dados da Sess&atilde;o</span>
                         </button>
+                    </div>
+                </div>
+                <!-- Tab: Dashboard -->
+                <div class="tab-content" id="tab-dashboard">
+                    <div class="dashboard-hero">
+                        <div class="score-ring" id="dashboard-score-ring">
+                            <span class="score-number" id="dashboard-score-num">&mdash;</span>
+                        </div>
+                        <div class="score-info">
+                            <span class="score-label" data-i18n="dashboardScoreLabel"
+                                >Privacy Score</span
+                            >
+                            <span
+                                class="score-band"
+                                id="dashboard-score-band"
+                                data-i18n="dashboardScoreNone"
+                                >Sem dados</span
+                            >
+                        </div>
+                    </div>
+                    <div class="dashboard-stats">
+                        <div class="stat-item">
+                            <span class="stat-number" id="stat-sends">0</span>
+                            <span class="stat-label" data-i18n="dashboardSends"
+                                >envios</span
+                            >
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-number" id="stat-items">0</span>
+                            <span class="stat-label" data-i18n="dashboardItems"
+                                >itens protegidos</span
+                            >
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-number" id="stat-exposed">0</span>
+                            <span class="stat-label" data-i18n="dashboardExposed"
+                                >itens expostos</span
+                            >
+                        </div>
+                    </div>
+                    <div class="config-section">
+                        <h3 class="config-section-title" data-i18n="dashboardTrend">
+                            itens mascarados por dia
+                        </h3>
+                        <div id="dashboard-spark" class="dashboard-spark"></div>
+                    </div>
+                    <div class="config-section">
+                        <h3 class="config-section-title" data-i18n="dashboardByCategory">
+                            Por categoria
+                        </h3>
+                        <div id="dashboard-categories" class="dashboard-bars"></div>
+                    </div>
+                    <div class="config-section">
+                        <h3 class="config-section-title" data-i18n="dashboardByPlatform">
+                            Por plataforma
+                        </h3>
+                        <div id="dashboard-platforms" class="dashboard-bars"></div>
+                    </div>
+                    <div class="config-section">
+                        <h3 class="config-section-title" data-i18n="dashboardRecent">
+                            Sess&otilde;es recentes
+                        </h3>
+                        <div id="dashboard-recent" class="data-map-list" style="max-height: 150px"></div>
+                    </div>
+                    <div class="button-group" style="display: flex; gap: 8px">
+                        <button class="btn btn--secondary" id="btn-export" data-i18n="btnExport">
+                            Exportar
+                        </button>
+                        <button class="btn btn--secondary" id="btn-import" data-i18n="btnImport">
+                            Importar
+                        </button>
+                        <input type="file" id="import-file" accept=".json" hidden />
                     </div>
                 </div>
                 <!-- Upload Tab Content -->
@@ -706,6 +798,7 @@
         <script src="i18n.js"></script>
         <script src="sanitize.js"></script>
         <script src="adapters.js"></script>
+        <script src="metrics.js"></script>
         <script src="popup.js"></script>
     </body>
 </html>
